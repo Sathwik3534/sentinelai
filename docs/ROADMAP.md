@@ -1,0 +1,96 @@
+# SentinelAI: 10-week roadmap
+
+Dec 20, 2026 → Feb 28, 2027. One small task per day (~1–2 h). Day 7 of each week is review + buffer + a 5-question quiz on that week.
+Each task ends with passing checks, a DEVLOG entry, and a PR.
+
+## Week 1 (Dec 20–26): Foundation that looks professional
+- [x] Day 0: Scaffold + auth (JWT, rotating refresh, reuse detection, 19 tests)
+- [ ] Day 1: Git + GitHub repo, first push, branch protection on `main`; correct the README network-isolation claim before going public
+- [ ] Day 2: CI with GitHub Actions: pytest, tsc, next build on every PR
+- [ ] Day 3: Linting: ruff + mypy (backend), ESLint (frontend), pre-commit hooks
+- [ ] Day 4: Alembic migrations (replace create_all)
+- [ ] Day 5: Structured JSON logging + request IDs
+- [ ] Day 6: Fix two auth race conditions (refresh token reuse, login rate-limit bypass) with concurrent tests; pin the Juice Shop image; Makefile for common commands
+- [ ] Day 7: Review: threat model v1 (`docs/THREAT_MODEL.md`), DEVLOG catch-up
+
+## Week 2 (Dec 27–Jan 2): Engagements + scope engine
+- [ ] Day 8: Engagement model + CRUD API (owner-only access, IDOR tests)
+- [ ] Day 9: Scope engine: allowlist of hosts/ports, DNS resolution checks, block private/metadata IPs not in scope (SSRF-safe)
+- [ ] Day 10: Scope engine tests: DNS rebinding, IP encodings (`0x7f.1`, `2130706433`), redirects out of scope
+- [ ] Day 11: Audit log: append-only, hash-chained entries (tamper-evident)
+- [ ] Day 12: Frontend: engagements list + create form + detail page
+- [ ] Day 13: Frontend: audit log viewer
+- [ ] Day 14: Review + buffer
+
+## Week 3 (Jan 3–9): Agent core
+- [ ] Day 15: Claude API client wrapper: retries, timeouts, token accounting
+- [ ] Day 16: Tool registry: typed tool schemas, every call passes through the scope engine
+- [ ] Day 17: Agent loop: plan → tool call → observe, with step/token/time budgets
+- [ ] Day 18: Runs persisted to DB (resume, inspect every step)
+- [ ] Day 19: Live streaming of agent steps to the UI (SSE)
+- [ ] Day 20: Run view UI: timeline of thoughts, tool calls, results
+- [ ] Day 21: Review + buffer
+
+## Week 4 (Jan 10–16): Tools, sandbox, human-in-the-loop
+- [ ] Day 22: Sandbox first: tools run in a throwaway container on `lab` network only, resource limits; remove Juice Shop's internet route
+- [ ] Day 23: Tool: HTTP probe + security header analyzer
+- [ ] Day 24: Tool: directory/endpoint discovery (rate-limited wordlist)
+- [ ] Day 25: Approval gate: risky tools pause the run until the user approves in UI
+- [ ] Day 26: Prompt-injection defenses: untrusted-content wrapping, tool-output size caps, injection test cases from Juice Shop pages
+- [ ] Day 27: Tool: auth/injection checks on Juice Shop login (lab only)
+- [ ] Day 28: Review + buffer
+
+## Week 5 (Jan 17–23): Findings, reports, evaluation
+- [ ] Day 29: Findings model: title, severity, evidence, affected endpoint, reproduction steps
+- [ ] Day 30: Agent records findings via a tool; dedupe logic
+- [ ] Day 31: Findings UI + severity filters
+- [ ] Day 32: Report export (Markdown + PDF)
+- [ ] Day 33: Eval harness: score the agent against known Juice Shop challenges
+- [ ] Day 34: Eval results table in README (real numbers)
+- [ ] Day 35: Review + buffer
+
+## Week 6 (Jan 24–30): Ship it
+- [ ] Day 36: Self-audit: Semgrep, Bandit, npm audit, ZAP baseline scan against SentinelAI itself; fix findings
+- [ ] Day 37: Nonce-based CSP, persistent rate limiter, close remaining trade-offs from README
+- [ ] Day 38: README glow-up: demo GIF, architecture diagram, badges, quickstart under 2 minutes
+- [ ] Day 39: Docs: SECURITY.md, CONTRIBUTING.md, issue templates, license
+- [ ] Day 40: Release v1.0.0: tag, changelog, GitHub release
+- [ ] Day 41: Launch: LinkedIn post + write-up of the security design
+- [ ] Day 42: Resume v1 + first 3–5 tailored job applications (then 3–5 every week until the end)
+
+## Week 7 (Jan 31–Feb 6): Red-team your own agent
+- [ ] Day 43: Map SentinelAI to the current OWASP Top 10 for LLM Apps: risk, control, test, gap
+- [ ] Day 44: Prompt-injection attack suite with a measured success rate
+- [ ] Day 45: Assume the model is hijacked: scope escape and approval-bypass attacks
+- [ ] Day 46: Unsafe output (XSS through findings) and runaway-cost attacks
+- [ ] Day 47: Fix the gaps; publish before/after numbers
+- [ ] Day 48: Write-up 1: "Red-teaming my own pentest agent"
+- [ ] Day 49: Review + quiz
+
+## Week 8 (Feb 7–13): Second target, OWASP crAPI
+- [ ] Day 50: crAPI on its own isolated network, pinned images
+- [ ] Day 51: Remove Juice Shop assumptions from the agent
+- [ ] Day 52: Authenticated API testing with two test users
+- [ ] Day 53: BOLA checks (can user A read user B's data by changing an ID?)
+- [ ] Day 54: Compare eval scores on both targets; release v1.1.0
+- [ ] Day 55: Write-up 2: "Does a pentest agent generalize?"
+- [ ] Day 56: Review + quiz
+
+## Week 9 (Feb 14–20): Interview practice
+- [ ] Day 57: Resume bullets with real numbers; LinkedIn and GitHub profile
+- [ ] Day 58: Mock 1: project deep-dive
+- [ ] Day 59: Mock 2: web security fundamentals
+- [ ] Day 60: Mock 3: threat-model a system live
+- [ ] Day 61: Mock 4: timed secure code review
+- [ ] Day 62: Write-up 3: "Scope enforcement that doesn't trust the model"
+- [ ] Day 63: Review + quiz
+
+## Week 10 (Feb 21–28): Close the gaps
+- [ ] Day 64: Re-study the weakest mock topics
+- [ ] Day 65: Mock 5: AI security
+- [ ] Day 66: Mock 6: behavioural stories
+- [ ] Day 67: Full back-to-back mock loop
+- [ ] Day 68: 3-minute demo video
+- [ ] Day 69: Fresh-clone test and final release
+- [ ] Day 70: Review + final quiz
+- [ ] Day 71: Retro and the next 30 days of applications

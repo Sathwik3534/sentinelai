@@ -1,0 +1,213 @@
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db import get_db
+from app.deps import get_current_user, require_csrf_header
+from app.models import RefreshToken, User, _uuid, utcnow
+from app.ratelimit import SlidingWindowLimiter
+from app.schemas import LoginIn, RegisterIn, TokenOut, UserOut
+from app.security import (
+    create_access_token,
+    hash_password,
+    hash_refresh_token,
+    needs_rehash,
+    new_refresh_token,
+    verify_password,
+)
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+_settings = get_settings()
+login_limiter_email = SlidingWindowLimiter(_settings.login_max_attempts, _settings.login_window_seconds)
+login_limiter_ip = SlidingWindowLimiter(_settings.login_max_attempts * 4, _settings.login_window_seconds)
+register_limiter_ip = SlidingWindowLimiter(10, 60 * 60)
+
+_BAD_CREDS = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+
+
+def _aware(dt: datetime) -> datetime:
+    # SQLite drops tzinfo; everything we store is UTC.
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def _set_refresh_cookie(response: Response, raw_token: str) -> None:
+    s = get_settings()
+    response.set_cookie(
+        key=s.refresh_cookie_name,
+        value=raw_token,
+        max_age=s.refresh_token_ttl_seconds,
+        path=s.refresh_cookie_path,  # cookie only ever sent to /api/auth/*
+        httponly=True,  # not readable by JS, so XSS can't exfiltrate it
+        secure=s.cookie_secure,
+        samesite="strict",
+    )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    s = get_settings()
+    response.delete_cookie(
+        key=s.refresh_cookie_name, path=s.refresh_cookie_path, httponly=True, secure=s.cookie_secure, samesite="strict"
+    )
+
+
+def _reject_refresh(detail: str) -> JSONResponse:
+    """401 that also wipes the browser's refresh cookie (HTTPException would drop Set-Cookie)."""
+    resp = JSONResponse(status_code=status.HTTP_401_UNAUTHORIZED, content={"detail": detail})
+    _clear_refresh_cookie(resp)
+    return resp
+
+
+def _issue_refresh(db: Session, user_id: str, family_id: str, user_agent: str | None) -> tuple[str, RefreshToken]:
+    raw, digest = new_refresh_token()
+    rt = RefreshToken(
+        user_id=user_id,
+        token_hash=digest,
+        family_id=family_id,
+        expires_at=utcnow() + timedelta(seconds=get_settings().refresh_token_ttl_seconds),
+        user_agent=(user_agent or "")[:255] or None,
+    )
+    db.add(rt)
+    return raw, rt
+
+
+def _revoke_family(db: Session, family_id: str) -> None:
+    db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=utcnow())
+    )
+
+
+@router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
+    ip = _client_ip(request)
+    if wait := register_limiter_ip.is_blocked(ip):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many sign-ups", headers={"Retry-After": str(wait)})
+    register_limiter_ip.hit(ip)
+
+    user = User(email=body.email, password_hash=hash_password(body.password))
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        # Known trade-off: this reveals the email is taken. Mitigated by the rate limit above;
+        # the full fix is email verification with an identical response either way.
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+    return user
+
+
+@router.post("/login", response_model=TokenOut)
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    ip = _client_ip(request)
+    email_key = f"email:{body.email}"
+    ip_key = f"ip:{ip}"
+    wait = max(login_limiter_email.is_blocked(email_key), login_limiter_ip.is_blocked(ip_key))
+    if wait:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts", headers={"Retry-After": str(wait)})
+
+    user = db.scalar(select(User).where(User.email == body.email))
+    # Always run argon2 verify (dummy hash when user is missing) so timing doesn't leak which emails exist.
+    ok = verify_password(body.password, user.password_hash if user else None)
+    if not ok or user is None or not user.is_active:
+        login_limiter_email.hit(email_key)
+        login_limiter_ip.hit(ip_key)
+        raise _BAD_CREDS
+
+    login_limiter_email.reset(email_key)
+    if needs_rehash(user.password_hash):
+        user.password_hash = hash_password(body.password)
+
+    raw, _ = _issue_refresh(db, user.id, family_id=_uuid(), user_agent=request.headers.get("user-agent"))
+    db.commit()
+
+    access, ttl = create_access_token(user.id)
+    _set_refresh_cookie(response, raw)
+    return TokenOut(access_token=access, expires_in=ttl)
+
+
+@router.post("/refresh", response_model=TokenOut, dependencies=[Depends(require_csrf_header)])
+def refresh(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    sentinel_rt: str | None = Cookie(default=None, alias=_settings.refresh_cookie_name),
+):
+    if not sentinel_rt:
+        return _reject_refresh("Session expired")
+
+    current = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(sentinel_rt)))
+    if current is None:
+        return _reject_refresh("Session expired")
+
+    if current.revoked_at is not None:
+        # Reuse of a rotated token = the token was stolen. Kill the whole login session.
+        _revoke_family(db, current.family_id)
+        db.commit()
+        return _reject_refresh("Session revoked")
+
+    if _aware(current.expires_at) <= utcnow():
+        current.revoked_at = utcnow()
+        db.commit()
+        return _reject_refresh("Session expired")
+
+    user = db.get(User, current.user_id)
+    if user is None or not user.is_active:
+        _revoke_family(db, current.family_id)
+        db.commit()
+        return _reject_refresh("Session expired")
+
+    # Rotate: old token is single-use, new one inherits the family.
+    raw, new_rt = _issue_refresh(db, user.id, current.family_id, request.headers.get("user-agent"))
+    db.flush()
+    current.revoked_at = utcnow()
+    current.replaced_by = new_rt.id
+    db.commit()
+
+    access, ttl = create_access_token(user.id)
+    _set_refresh_cookie(response, raw)
+    return TokenOut(access_token=access, expires_in=ttl)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_csrf_header)])
+def logout(
+    response: Response,
+    db: Session = Depends(get_db),
+    sentinel_rt: str | None = Cookie(default=None, alias=_settings.refresh_cookie_name),
+):
+    if sentinel_rt:
+        rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(sentinel_rt)))
+        if rt is not None:
+            _revoke_family(db, rt.family_id)
+            db.commit()
+    _clear_refresh_cookie(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
+def logout_all(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=utcnow())
+    )
+    db.commit()
+    _clear_refresh_cookie(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@router.get("/me", response_model=UserOut)
+def me(user: User = Depends(get_current_user)):
+    return user
