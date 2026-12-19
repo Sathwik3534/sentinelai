@@ -27,3 +27,16 @@
 **Learned:**
 - Race condition: "check, then update" in two steps lets parallel requests all pass the check. Make it one atomic step.
 - An `internal` Docker network only isolates a container if that container isn't also on a normal network.
+
+## Day 1: 2026-12-19 · Public repo + protected main
+
+**What:** First commit, public GitHub repo, branch protection on `main`. Corrected the README network-isolation claim.
+
+**Why:** A leaked secret stays in git history even after the file is deleted, so the secret check had to come before the first commit. Protection forces every change through a pull request, which CI can check from Day 2.
+
+**Proof:** Pushed a throwaway commit straight to `main` and GitHub refused it (`GH006: Protected branch update failed`).
+
+**Learned:**
+- `.gitignore` only stops untracked files from being added. It does nothing for a file that is already committed.
+- Branch protection skips admins unless `enforce_admins` is on, so a repo owner can bypass their own rules by default.
+- If a secret does leak, rotate it first. Cleaning the history comes second, because someone may already have copied it.
