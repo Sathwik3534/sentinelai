@@ -13,3 +13,7 @@ The code checked that the token was unused, then marked it used, in two separate
 **Q: You accidentally pushed an API key to a public repo. What do you do?** (Day 1)
 
 Revoke and replace the key first, because bots can find it within minutes and deleting the file doesn't remove it from history. Then check the provider's logs for misuse while it was exposed. Only after that clean the git history, and add prevention: a secret scanner in pre-commit and CI, plus GitHub push protection.
+
+**Q: How can a CI pipeline be attacked, and how did you harden yours?** (Day 2)
+
+CI runs code automatically and often holds secrets, so it's a supply-chain target. An attacker can hijack a third-party action by moving its version tag, or open a pull request that runs their code. I pinned actions to full commit hashes, made the workflow token read-only, used `pull_request` instead of `pull_request_target`, and avoided self-hosted runners on a public repo. Both checks are required, and only GitHub Actions can report them as passed.
