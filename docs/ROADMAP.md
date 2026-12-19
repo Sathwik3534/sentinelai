@@ -6,7 +6,7 @@ Each task ends with passing checks, a DEVLOG entry, and a PR.
 ## Week 1 (Dec 20–26): Foundation that looks professional
 - [x] Day 0: Scaffold + auth (JWT, rotating refresh, reuse detection, 19 tests)
 - [x] Day 1: Git + GitHub repo, first push, branch protection on `main`; correct the README network-isolation claim before going public
-- [ ] Day 2: CI with GitHub Actions: pytest, tsc, next build on every PR
+- [x] Day 2: CI with GitHub Actions: pytest, tsc, next build on every PR
 - [ ] Day 3: Linting: ruff + mypy (backend), ESLint (frontend), pre-commit hooks
 - [ ] Day 4: Alembic migrations (replace create_all)
 - [ ] Day 5: Structured JSON logging + request IDs

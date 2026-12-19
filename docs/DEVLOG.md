@@ -40,3 +40,16 @@
 - `.gitignore` only stops untracked files from being added. It does nothing for a file that is already committed.
 - Branch protection skips admins unless `enforce_admins` is on, so a repo owner can bypass their own rules by default.
 - If a secret does leak, rotate it first. Cleaning the history comes second, because someone may already have copied it.
+
+## Day 2: 2026-12-19 · CI on every pull request
+
+**What:** GitHub Actions workflow with two jobs: `backend` (pytest) and `frontend` (typecheck and production build). Both are required before anything merges into `main`.
+
+**Why:** Branch protection forced pull requests but not working code. CI is also an attack target, so the token is read-only, actions are pinned to commits, and checkout leaves no credentials on disk.
+
+**Proof:** Broke `test_me_requires_token` on purpose. `backend` failed and GitHub marked the pull request BLOCKED. Reverted it afterwards.
+
+**Learned:**
+- A failing check only warns you. It blocks a merge only when branch protection lists it as required.
+- A version tag like `v7` can be moved to other code. A full commit hash can't.
+- `pull_request_target` runs with access to secrets even for strangers' pull requests. `pull_request` doesn't.
