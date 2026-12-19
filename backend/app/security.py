@@ -1,0 +1,73 @@
+import hashlib
+import secrets
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+
+from app.config import get_settings
+
+_ph = PasswordHasher()  # argon2id with library defaults (memory-hard)
+
+# Verified against when the email doesn't exist, so "unknown user" and
+# "wrong password" take the same time and can't be told apart by timing.
+_DUMMY_HASH = _ph.hash(secrets.token_urlsafe(16))
+
+
+def hash_password(password: str) -> str:
+    return _ph.hash(password)
+
+
+def verify_password(password: str, password_hash: str | None) -> bool:
+    try:
+        return _ph.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
+    except (VerificationError, InvalidHashError):
+        return False
+
+
+def needs_rehash(password_hash: str) -> bool:
+    return _ph.check_needs_rehash(password_hash)
+
+
+def create_access_token(user_id: str) -> tuple[str, int]:
+    s = get_settings()
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": user_id,
+        "iss": s.jwt_issuer,
+        "aud": s.jwt_audience,
+        "iat": now,
+        "nbf": now,
+        "exp": now + timedelta(seconds=s.access_token_ttl_seconds),
+        "jti": str(uuid.uuid4()),
+        "typ": "access",
+    }
+    return jwt.encode(payload, s.jwt_secret, algorithm=s.jwt_algorithm), s.access_token_ttl_seconds
+
+
+def decode_access_token(token: str) -> dict:
+    s = get_settings()
+    # algorithms is pinned: blocks alg=none and alg-confusion attacks
+    claims = jwt.decode(
+        token,
+        s.jwt_secret,
+        algorithms=[s.jwt_algorithm],
+        audience=s.jwt_audience,
+        issuer=s.jwt_issuer,
+        options={"require": ["exp", "iat", "sub", "aud", "iss", "typ"]},
+    )
+    if claims.get("typ") != "access":
+        raise jwt.InvalidTokenError("wrong token type")
+    return claims
+
+
+def new_refresh_token() -> tuple[str, str]:
+    """Returns (raw token for the cookie, sha256 hex for the DB)."""
+    raw = secrets.token_urlsafe(48)
+    return raw, hash_refresh_token(raw)
+
+
+def hash_refresh_token(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()

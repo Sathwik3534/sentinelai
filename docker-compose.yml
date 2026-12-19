@@ -1,0 +1,53 @@
+name: sentinelai
+
+services:
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      SENTINEL_DATABASE_URL: sqlite:////app/data/sentinel.db
+      SENTINEL_COOKIE_SECURE: "false"  # local http only; set true behind HTTPS
+    volumes:
+      - backend-data:/app/data
+    networks: [app, lab]
+    # Not published to the host: only the frontend proxy reaches it.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    build: ./frontend
+    environment:
+      BACKEND_URL: http://backend:8000
+    ports:
+      - "127.0.0.1:3000:3000"  # loopback only
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [app]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Deliberately vulnerable target. The agent reaches it only over the internal `lab` network.
+  juice-shop:
+    image: bkimminich/juice-shop:latest
+    networks: [lab, juice_ui]  # juice_ui exists only so you can open it at localhost:3001
+    ports:
+      - "127.0.0.1:3001:3000"  # loopback only, never exposed to your LAN
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  app: {}
+  lab:
+    internal: true  # no internet egress; future scanner containers join ONLY this network
+  juice_ui: {}
+
+volumes:
+  backend-data: {}
