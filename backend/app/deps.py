@@ -25,7 +25,7 @@ def get_current_user(
     try:
         claims = decode_access_token(creds.credentials)
     except jwt.PyJWTError:
-        raise _UNAUTHORIZED
+        raise _UNAUTHORIZED from None
     user = db.get(User, claims["sub"])
     if user is None or not user.is_active:
         raise _UNAUTHORIZED

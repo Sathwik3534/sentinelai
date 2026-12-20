@@ -53,3 +53,17 @@
 - A failing check only warns you. It blocks a merge only when branch protection lists it as required.
 - A version tag like `v7` can be moved to other code. A full commit hash can't.
 - `pull_request_target` runs with access to secrets even for strangers' pull requests. `pull_request` doesn't.
+
+## Day 3: 2026-12-20 · Linting, types and secret scanning
+
+**What:** ruff and mypy (strict) for the backend, ESLint for the frontend, and pre-commit hooks with gitleaks. CI runs the same checks, plus a `secrets` job that scans the whole git history.
+
+**Why:** A secret caught before the commit never enters history. Hooks can be skipped with `--no-verify`, so CI has to repeat the checks.
+
+**Proof:** Tried to commit a random fake token, a `shell=True` command and a conditional React hook. All three were refused. In a throwaway clone, the history scan found a secret that had been added and then deleted.
+
+**Learned:**
+- Hooks are for fast feedback. CI is the real gate.
+- First lint runs are mostly noise. I turned off `assert` and fake-password rules for tests only, so they still work on app code.
+- gitleaks' pre-commit hook only looks at staged changes. Finding old secrets needs a separate history scan.
+- mypy runs only in CI, because a hook doesn't have the project's Python packages.

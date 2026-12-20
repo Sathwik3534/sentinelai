@@ -47,10 +47,11 @@ Sathwik supervises and learns. For every task:
 ```bash
 # backend
 cd backend && pytest -q
+cd backend && ruff check . && ruff format --check . && mypy
 cd backend && uvicorn app.main:app --reload --port 8000   # needs SENTINEL_JWT_SECRET, SENTINEL_COOKIE_SECURE=false
 
 # frontend
-cd frontend && npm run typecheck && npm run build
+cd frontend && npm run lint && npm run typecheck && npm run build
 cd frontend && npm run dev
 
 # everything
