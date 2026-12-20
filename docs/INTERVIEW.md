@@ -17,3 +17,7 @@ Revoke and replace the key first, because bots can find it within minutes and de
 **Q: How can a CI pipeline be attacked, and how did you harden yours?** (Day 2)
 
 CI runs code automatically and often holds secrets, so it's a supply-chain target. An attacker can hijack a third-party action by moving its version tag, or open a pull request that runs their code. I pinned actions to full commit hashes, made the workflow token read-only, used `pull_request` instead of `pull_request_target`, and avoided self-hosted runners on a public repo. Both checks are required, and only GitHub Actions can report them as passed.
+
+**Q: You have secret scanning in a pre-commit hook. Why run it again in CI?** (Day 3)
+
+The hook runs on the developer's machine, so it can be skipped with `--no-verify` or never installed. It's there for fast feedback, not enforcement. CI runs somewhere the developer can't skip, and it scans the full history, because a secret that was committed and later deleted is still in old commits.

@@ -16,6 +16,7 @@ def bearer(token):
 
 # ---------- register ----------
 
+
 def test_register_normalizes_email_and_hides_hash(client):
     r = client.post("/api/auth/register", json={"email": "  Sathwik@Example.COM ", "password": PASSWORD})
     assert r.status_code == 201
@@ -35,6 +36,7 @@ def test_register_duplicate(client, registered):
 
 
 # ---------- login ----------
+
 
 def test_login_sets_hardened_cookie(client, registered):
     r = login(client)
@@ -62,6 +64,7 @@ def test_login_rate_limited(client, registered):
 
 
 # ---------- access token ----------
+
 
 def test_me_requires_token(client):
     assert client.get("/api/auth/me").status_code == 401
@@ -97,6 +100,7 @@ def test_rejects_expired_token(client, registered):
 
 
 # ---------- refresh ----------
+
 
 def test_refresh_requires_csrf_header(client, registered):
     login(client)
@@ -156,6 +160,7 @@ def test_refresh_token_stored_hashed(client, registered):
 
 
 # ---------- logout ----------
+
 
 def test_logout_kills_refresh(client, registered):
     login(client)

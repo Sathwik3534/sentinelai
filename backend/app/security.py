@@ -1,7 +1,8 @@
 import hashlib
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import jwt
 from argon2 import PasswordHasher
@@ -33,7 +34,7 @@ def needs_rehash(password_hash: str) -> bool:
 
 def create_access_token(user_id: str) -> tuple[str, int]:
     s = get_settings()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "sub": user_id,
         "iss": s.jwt_issuer,
@@ -47,7 +48,7 @@ def create_access_token(user_id: str) -> tuple[str, int]:
     return jwt.encode(payload, s.jwt_secret, algorithm=s.jwt_algorithm), s.access_token_ttl_seconds
 
 
-def decode_access_token(token: str) -> dict:
+def decode_access_token(token: str) -> dict[str, Any]:
     s = get_settings()
     # algorithms is pinned: blocks alg=none and alg-confusion attacks
     claims = jwt.decode(
