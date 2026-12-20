@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -33,7 +33,7 @@ _BAD_CREDS = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inv
 
 def _aware(dt: datetime) -> datetime:
     # SQLite drops tzinfo; everything we store is UTC.
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def _client_ip(request: Request) -> str:
@@ -89,7 +89,7 @@ def _revoke_family(db: Session, family_id: str) -> None:
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
+def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)) -> User:
     ip = _client_ip(request)
     if wait := register_limiter_ip.is_blocked(ip):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many sign-ups", headers={"Retry-After": str(wait)})
@@ -103,12 +103,12 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
         db.rollback()
         # Known trade-off: this reveals the email is taken. Mitigated by the rate limit above;
         # the full fix is email verification with an identical response either way.
-        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered") from None
     return user
 
 
 @router.post("/login", response_model=TokenOut)
-def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)) -> TokenOut:
     ip = _client_ip(request)
     email_key = f"email:{body.email}"
     ip_key = f"ip:{ip}"
@@ -142,7 +142,7 @@ def refresh(
     response: Response,
     db: Session = Depends(get_db),
     sentinel_rt: str | None = Cookie(default=None, alias=_settings.refresh_cookie_name),
-):
+) -> TokenOut | JSONResponse:
     if not sentinel_rt:
         return _reject_refresh("Session expired")
 
@@ -184,7 +184,7 @@ def logout(
     response: Response,
     db: Session = Depends(get_db),
     sentinel_rt: str | None = Cookie(default=None, alias=_settings.refresh_cookie_name),
-):
+) -> Response:
     if sentinel_rt:
         rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(sentinel_rt)))
         if rt is not None:
@@ -196,7 +196,7 @@ def logout(
 
 
 @router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
-def logout_all(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def logout_all(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> Response:
     db.execute(
         update(RefreshToken)
         .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
@@ -209,5 +209,5 @@ def logout_all(response: Response, user: User = Depends(get_current_user), db: S
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: User = Depends(get_current_user)):
+def me(user: User = Depends(get_current_user)) -> User:
     return user
