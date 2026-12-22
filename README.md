@@ -75,7 +75,7 @@ Browser ──► Next.js :3000 ──(/api/* proxy)──► FastAPI :8000 ─�
 | Weak/placeholder secret | App refuses to boot with a short or placeholder `JWT_SECRET` |
 | Container breakout blast radius | Non-root users, `cap_drop: ALL`, `no-new-privileges`, read-only backend FS, loopback-only ports |
 
-### Known trade-offs (say these in interviews; it shows judgment)
+### Known trade-offs
 
 - `/register` returns 409 for taken emails, so enumeration is possible there. Rate-limited; real fix is email verification with an identical response either way.
 - Rate limiter is in-memory, so it resets on restart and isn't shared across workers. Redis is the next step.
