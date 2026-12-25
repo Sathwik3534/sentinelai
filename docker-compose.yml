@@ -53,7 +53,7 @@ services:
 
   # Deliberately vulnerable target. The agent reaches it only over the internal `lab` network.
   juice-shop:
-    image: bkimminich/juice-shop:latest
+    image: bkimminich/juice-shop:v20.5.0@sha256:c9fee339f833aafdcd7da115c9b99409f2766de5e2882f0267838efafbfedd09
     networks: [lab, juice_ui]  # juice_ui exists only so you can open it at localhost:3001
     ports:
       - "127.0.0.1:3001:3000"  # loopback only, never exposed to your LAN
