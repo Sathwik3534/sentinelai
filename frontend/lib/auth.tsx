@@ -20,7 +20,7 @@ type AuthState = {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  apiFetch: (path: string, init?: RequestInit) => Promise<Response>;
+  api: <T>(path: string, body?: object) => Promise<T>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -93,6 +93,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [refresh],
   );
 
+  /** GET, or POST when there is a body. Throws an ApiError whose message can be shown to the user. */
+  const api = useCallback(
+    async <T,>(path: string, body?: object): Promise<T> => {
+      const post = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+      const res = await apiFetch(path, body && post);
+      if (!res.ok) throw await errorFrom(res);
+      return res.json();
+    },
+    [apiFetch],
+  );
+
   const loadMe = useCallback(async () => {
     const res = await apiFetch("/api/auth/me");
     setUser(res.ok ? await res.json() : null);
@@ -140,8 +151,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, ready, login, register, logout, apiFetch }),
-    [user, ready, login, register, logout, apiFetch],
+    () => ({ user, ready, login, register, logout, api }),
+    [user, ready, login, register, logout, api],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
