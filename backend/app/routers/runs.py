@@ -11,7 +11,7 @@ from app.deps import get_current_user
 from app.models import Engagement, Finding, Run, User, utcnow
 from app.routers.engagements import own_engagement
 from app.schemas import DecisionIn, FindingOut, RunOut
-from app.services import agent, audit
+from app.services import agent, audit, report
 
 router = APIRouter(prefix="/api", tags=["runs"])
 
@@ -85,3 +85,9 @@ def stop(run: Run = Depends(own_run), db: Session = Depends(get_db)) -> Run:
 def list_findings(engagement: Engagement = Depends(own_engagement), db: Session = Depends(get_db)) -> list[Finding]:
     found = select(Finding).where(Finding.engagement_id == engagement.id).order_by(Finding.created_at)
     return list(db.scalars(found))
+
+
+@router.get("/engagements/{engagement_id}/report")
+def read_report(engagement: Engagement = Depends(own_engagement), db: Session = Depends(get_db)) -> str:
+    """The report as Markdown. It's sent as a JSON string, so a browser never shows it as a page of ours."""
+    return report.write(engagement, list_findings(engagement, db), audit.first_broken_entry(db, engagement))

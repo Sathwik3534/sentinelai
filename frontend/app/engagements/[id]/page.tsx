@@ -64,6 +64,18 @@ function View({ url }: { url: string }) {
     setBusy(false);
   }
 
+  async function download() {
+    try {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([await api<string>(`${url}/report`)], { type: "text/markdown" }));
+      link.download = "sentinelai-report.md";
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   if (!data) return error ? <ErrorBox message={error} /> : <p className="text-sm text-gray-400">Loading…</p>;
   const { engagement, runs, findings, log } = data;
 
@@ -116,6 +128,9 @@ function View({ url }: { url: string }) {
             />
           )}
           <Findings findings={findings} />
+          <button disabled={busy} onClick={download} className="btn">
+            Download report
+          </button>
           <Runs runs={runs} />
         </div>
         <div className="min-w-0">
