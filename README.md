@@ -9,7 +9,7 @@ Agentic pentest assistant. Claude drives scoped recon and testing against a deli
 | Layer | Tech |
 |---|---|
 | Frontend | Next.js 16 (App Router), TypeScript, Tailwind 4 |
-| Backend | FastAPI, SQLAlchemy 2, SQLite |
+| Backend | FastAPI, SQLAlchemy 2, Alembic, SQLite |
 | Auth | argon2id, JWT access token (15 min, in memory), rotating opaque refresh token (httpOnly cookie) |
 | AI | Anthropic Claude with tool use (Phase 3) |
 | Lab | OWASP Juice Shop on an internal Docker network |
@@ -34,6 +34,7 @@ cd backend
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 export SENTINEL_JWT_SECRET=<generated> SENTINEL_COOKIE_SECURE=false
+alembic upgrade head   # creates or updates the tables
 uvicorn app.main:app --reload --port 8000
 
 # frontend (second terminal)
@@ -73,6 +74,8 @@ Browser ──► Next.js :3000 ──(/api/* proxy)──► FastAPI :8000 ─�
 | Brute force | Sliding-window limits per email and per IP; `Retry-After` |
 | User enumeration on login | Identical error + dummy argon2 verify so timing matches |
 | Weak/placeholder secret | App refuses to boot with a short or placeholder `JWT_SECRET` |
+| Password hashes in logs | Database errors are logged without their values |
+| Faulty or hijacked database migration | Runs in its own container with no network and no secrets; all-or-nothing; the app refuses to boot on a database that doesn't match |
 | Container breakout blast radius | Non-root users, `cap_drop: ALL`, `no-new-privileges`, read-only backend FS, loopback-only ports |
 
 ### Known trade-offs
@@ -82,7 +85,7 @@ Browser ──► Next.js :3000 ──(/api/* proxy)──► FastAPI :8000 ─�
 - Behind a proxy the limiter sees the proxy IP; per-email limit still holds. Fix by trusting `X-Forwarded-For` only from the known proxy.
 - Two tabs refreshing at the same instant could trip reuse detection. The client collapses concurrent refreshes into one request; cross-tab would need a `BroadcastChannel` lock.
 - CSP still allows `'unsafe-inline'` scripts. Next step is nonce-based CSP.
-- Tables are created on boot. Alembic migrations before real data.
+- No automatic backup before a migration. One that fails is undone, but one that succeeds and is wrong is not.
 
 ## Roadmap
 

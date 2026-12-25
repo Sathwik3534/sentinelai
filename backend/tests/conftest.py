@@ -9,6 +9,8 @@ os.environ["SENTINEL_DATABASE_URL"] = "sqlite:///./data/test.db"
 os.environ["SENTINEL_COOKIE_SECURE"] = "false"  # TestClient talks plain http
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 
 from app.db import Base, engine
@@ -16,10 +18,18 @@ from app.main import app
 from app.routers import auth as auth_router
 
 
+@pytest.fixture(scope="session", autouse=True)
+def migrated_database():
+    for leftover in Path("data").glob("test.db*"):
+        leftover.unlink()
+    command.upgrade(Config("alembic.ini"), "head")  # the tables production gets, not create_all()
+
+
 @pytest.fixture(autouse=True)
 def fresh_state():
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            conn.execute(table.delete())
     for lim in (auth_router.login_limiter_email, auth_router.login_limiter_ip, auth_router.register_limiter_ip):
         lim._hits.clear()
     yield

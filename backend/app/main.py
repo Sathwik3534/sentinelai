@@ -5,16 +5,14 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import RequestResponseEndpoint
 
-from app import models  # noqa: F401  (register tables)
 from app.config import get_settings
-from app.db import Base, engine
+from app.db import check_migrations
 from app.routers import auth, health
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
-    # MVP: create tables on boot. Move to Alembic migrations before real data exists.
-    Base.metadata.create_all(engine)
+    check_migrations()
     yield
 
 

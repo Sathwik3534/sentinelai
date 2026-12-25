@@ -1,11 +1,14 @@
 from collections.abc import Generator
 from pathlib import Path
 
+from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from app.config import get_settings
+from app.config import DatabaseSettings
 
 
 class Base(DeclarativeBase):
@@ -29,8 +32,17 @@ def _make_engine(url: str) -> Engine:
     return engine
 
 
-engine = _make_engine(get_settings().database_url)
+engine = _make_engine(DatabaseSettings().database_url)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def check_migrations() -> None:
+    """Refuse to start on a database that doesn't match this code."""
+    expected = ScriptDirectory.from_config(Config(Path(__file__).parents[1] / "alembic.ini")).get_heads()
+    with engine.connect() as conn:
+        actual = MigrationContext.configure(conn).get_current_heads()
+    if set(actual) != set(expected):
+        raise RuntimeError("The database doesn't match this version of the app. Run: alembic upgrade head")
 
 
 def get_db() -> Generator[Session]:

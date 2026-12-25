@@ -1,8 +1,25 @@
 name: sentinelai
 
 services:
+  # Updates the database, then exits. The backend starts only if this succeeded.
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment:  # no env_file: this job doesn't need the app's secrets
+      SENTINEL_DATABASE_URL: sqlite:////app/data/sentinel.db
+    volumes:
+      - backend-data:/app/data
+    network_mode: none  # it only touches the database file
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
   backend:
     build: ./backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     env_file: .env
     environment:
       SENTINEL_DATABASE_URL: sqlite:////app/data/sentinel.db

@@ -8,7 +8,7 @@ Each task ends with passing checks, a DEVLOG entry, and a PR.
 - [x] Day 1: Git + GitHub repo, first push, branch protection on `main`; correct the README network-isolation claim before going public
 - [x] Day 2: CI with GitHub Actions: pytest, tsc, next build on every PR
 - [x] Day 3: Linting: ruff + mypy (backend), ESLint (frontend), pre-commit hooks
-- [ ] Day 4: Alembic migrations (replace create_all)
+- [x] Day 4: Alembic migrations (replace create_all)
 - [ ] Day 5: Structured JSON logging + request IDs
 - [ ] Day 6: Fix two auth race conditions (refresh token reuse, login rate-limit bypass) with concurrent tests; pin the Juice Shop image; Makefile for common commands
 - [ ] Day 7: Review: threat model v1 (`docs/THREAT_MODEL.md`), DEVLOG catch-up

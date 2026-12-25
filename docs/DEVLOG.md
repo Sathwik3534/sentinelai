@@ -67,3 +67,19 @@
 - First lint runs are mostly noise. I turned off `assert` and fake-password rules for tests only, so they still work on app code.
 - gitleaks' pre-commit hook only looks at staged changes. Finding old secrets needs a separate history scan.
 - mypy runs only in CI, because a hook doesn't have the project's Python packages.
+
+## Day 4: 2026-12-25 · Database migrations
+
+**What:** Alembic replaces `create_all()`. In Docker, a separate `migrate` job updates the database before the backend starts. The app refuses to start on a database that doesn't match the code.
+
+**Why:** `create_all()` can only add missing tables, never change existing ones. The job gets no network and no secrets, because it only needs the database file.
+
+**Proof:** Signed up on the Day 3 version, then upgraded: same data, still logged in. Shipped a migration that drops a table and crashes: it was undone and the backend didn't start. Removed the safety lines one at a time and the tests noticed all but one (turning foreign keys off, which is already SQLite's default).
+
+**Found and fixed:** A database error wrote the user's email and password hash into the server log.
+
+**Learned:**
+- SQLite changes a column by copying the table and dropping the original. With foreign keys on, that drop also deletes every linked row, so "allow longer emails" would have logged everyone out.
+- Python's sqlite3 doesn't cover `CREATE TABLE` with a transaction by default, so a crash can leave a half-changed database.
+- Alembic sees a renamed column as drop + add. Generated migrations need reading before they're committed.
+- A test that passes with and without the fix proves nothing. My first "several migrations at once" test did exactly that.

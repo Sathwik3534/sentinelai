@@ -4,11 +4,16 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
+class DatabaseSettings(BaseSettings):
+    """On its own so migrations can run without being handed the app's secrets."""
+
     model_config = SettingsConfigDict(env_file=".env", env_prefix="SENTINEL_", extra="ignore")
 
-    env: str = "dev"
     database_url: str = "sqlite:///./data/sentinel.db"
+
+
+class Settings(DatabaseSettings):
+    env: str = "dev"
 
     # JWT access tokens (short-lived, held in memory by the frontend)
     jwt_secret: str = Field(..., min_length=32)

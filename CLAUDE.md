@@ -48,6 +48,8 @@ Sathwik supervises and learns. For every task:
 # backend
 cd backend && pytest -q
 cd backend && ruff check . && ruff format --check . && mypy
+cd backend && alembic upgrade head   # before the first run, and whenever there are new migrations
+cd backend && alembic revision --autogenerate -m "what changed"   # after editing app/models.py
 cd backend && uvicorn app.main:app --reload --port 8000   # needs SENTINEL_JWT_SECRET, SENTINEL_COOKIE_SECURE=false
 
 # frontend
@@ -61,6 +63,7 @@ docker compose up --build
 ## Conventions
 
 - Backend: routers in `app/routers/`, business logic in `app/services/`, schemas in `app/schemas.py` (split when large). Tests mirror modules in `tests/`.
+- Database: every change to `app/models.py` needs a migration. Read the generated file before committing it: Alembic sees a renamed column as drop + add, which deletes its data.
 - Frontend: authed calls go through `useAuth().apiFetch`. Never store tokens in localStorage.
 - Commits: Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `ci:`, `sec:`).
 - Branch per task: `day-XX-short-name`, merged via PR (good GitHub history).
