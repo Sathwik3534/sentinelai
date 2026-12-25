@@ -30,4 +30,5 @@ def configure_logging() -> None:
     server.handlers.clear()
     server.propagate = True
     logging.getLogger("uvicorn.access").disabled = True  # it logs query strings; main.py logs requests instead
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # it logs every full URL it calls
+    for http_library in ("httpx", "httpx2"):
+        logging.getLogger(http_library).setLevel(logging.WARNING)  # they log every full URL they call
