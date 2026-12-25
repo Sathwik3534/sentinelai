@@ -68,10 +68,10 @@ Browser ──► Next.js :3000 ──(/api/* proxy)──► FastAPI :8000 ─�
 | Password DB leak | argon2id hashes, auto-rehash on login when params change |
 | Refresh token DB leak | Only SHA-256 of refresh tokens stored |
 | XSS stealing session | Access token lives in memory only; refresh token is `httpOnly` |
-| Stolen refresh token | Single-use rotation + **reuse detection**: replaying a rotated token revokes the whole token family |
+| Stolen refresh token | Single-use rotation + **reuse detection**: replaying a rotated token revokes the whole token family, also when the copies arrive in parallel |
 | CSRF on cookie endpoints | `SameSite=Strict` + required `X-Requested-With` header (forces CORS preflight) + cookie scoped to `/api/auth` |
 | JWT forgery | Algorithm pinned (blocks `alg=none` / confusion), `iss`/`aud`/`typ`/`exp` required |
-| Brute force | Sliding-window limits per email and per IP; `Retry-After` |
+| Brute force | Sliding-window limits per email and per IP, counted before the password check so parallel guesses can't slip past; `Retry-After` |
 | User enumeration on login | Identical error + dummy argon2 verify so timing matches |
 | Weak/placeholder secret | App refuses to boot with a short or placeholder `JWT_SECRET` |
 | Password hashes in logs | Database errors are logged without their values |
@@ -83,7 +83,6 @@ Browser ──► Next.js :3000 ──(/api/* proxy)──► FastAPI :8000 ─�
 - `/register` returns 409 for taken emails, so enumeration is possible there. Rate-limited; real fix is email verification with an identical response either way.
 - Rate limiter is in-memory, so it resets on restart and isn't shared across workers. Redis is the next step.
 - Behind a proxy the limiter sees the proxy IP; per-email limit still holds. Fix by trusting `X-Forwarded-For` only from the known proxy.
-- Two tabs refreshing at the same instant could trip reuse detection. The client collapses concurrent refreshes into one request; cross-tab would need a `BroadcastChannel` lock.
 - CSP still allows `'unsafe-inline'` scripts. Next step is nonce-based CSP.
 - No automatic backup before a migration. One that fails is undone, but one that succeeds and is wrong is not.
 

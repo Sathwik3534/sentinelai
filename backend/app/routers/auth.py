@@ -88,12 +88,18 @@ def _revoke_family(db: Session, family_id: str) -> None:
     )
 
 
+def _reuse_detected(db: Session, family_id: str) -> JSONResponse:
+    """A rotated token was used again, so someone has a stolen copy. Kill the whole login session."""
+    _revoke_family(db, family_id)
+    db.commit()
+    return _reject_refresh("Session revoked")
+
+
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)) -> User:
     ip = _client_ip(request)
-    if wait := register_limiter_ip.is_blocked(ip):
+    if wait := register_limiter_ip.hit(ip):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many sign-ups", headers={"Retry-After": str(wait)})
-    register_limiter_ip.hit(ip)
 
     user = User(email=body.email, password_hash=hash_password(body.password))
     db.add(user)
@@ -112,19 +118,18 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     ip = _client_ip(request)
     email_key = f"email:{body.email}"
     ip_key = f"ip:{ip}"
-    wait = max(login_limiter_email.is_blocked(email_key), login_limiter_ip.is_blocked(ip_key))
-    if wait:
+    # Count the attempt before checking the password: the check is slow, and parallel guesses would slip in meanwhile.
+    if wait := login_limiter_ip.hit(ip_key) or login_limiter_email.hit(email_key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts", headers={"Retry-After": str(wait)})
 
     user = db.scalar(select(User).where(User.email == body.email))
     # Always run argon2 verify (dummy hash when user is missing) so timing doesn't leak which emails exist.
     ok = verify_password(body.password, user.password_hash if user else None)
     if not ok or user is None or not user.is_active:
-        login_limiter_email.hit(email_key)
-        login_limiter_ip.hit(ip_key)
         raise _BAD_CREDS
 
     login_limiter_email.reset(email_key)
+    login_limiter_ip.undo(ip_key)  # only failures count
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(body.password)
 
@@ -151,10 +156,7 @@ def refresh(
         return _reject_refresh("Session expired")
 
     if current.revoked_at is not None:
-        # Reuse of a rotated token = the token was stolen. Kill the whole login session.
-        _revoke_family(db, current.family_id)
-        db.commit()
-        return _reject_refresh("Session revoked")
+        return _reuse_detected(db, current.family_id)
 
     if _aware(current.expires_at) <= utcnow():
         current.revoked_at = utcnow()
@@ -170,8 +172,17 @@ def refresh(
     # Rotate: old token is single-use, new one inherits the family.
     raw, new_rt = _issue_refresh(db, user.id, current.family_id, request.headers.get("user-agent"))
     db.flush()
-    current.revoked_at = utcnow()
-    current.replaced_by = new_rt.id
+    # One step on purpose: of several parallel requests with the same token, only one can change NULL to a date.
+    claimed = db.scalar(
+        update(RefreshToken)
+        .where(RefreshToken.id == current.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=utcnow(), replaced_by=new_rt.id)
+        .returning(RefreshToken.id)
+    )
+    if claimed is None:
+        family_id = current.family_id
+        db.rollback()
+        return _reuse_detected(db, family_id)
     db.commit()
 
     access, ttl = create_access_token(user.id)

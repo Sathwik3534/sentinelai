@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback((): Promise<string | null> => {
     if (!refreshing.current) {
-      refreshing.current = (async () => {
+      const run = async () => {
         try {
           const res = await fetch("/api/auth/refresh", { method: "POST", headers: CSRF, credentials: "same-origin" });
           if (!res.ok) {
@@ -63,7 +63,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } finally {
           refreshing.current = null;
         }
-      })();
+      };
+      // One tab at a time: two tabs sending the same cookie at once would look like a stolen token.
+      // navigator.locks is missing on plain http (except localhost).
+      refreshing.current = (async () =>
+        navigator.locks ? await navigator.locks.request("sentinel-refresh", run) : await run())();
     }
     return refreshing.current;
   }, []);

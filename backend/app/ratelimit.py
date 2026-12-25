@@ -12,24 +12,25 @@ class SlidingWindowLimiter:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         self._lock = Lock()
 
-    def _prune(self, key: str, now: float) -> deque[float]:
-        q = self._hits[key]
-        while q and now - q[0] > self.window:
-            q.popleft()
-        return q
+    def hit(self, key: str) -> int:
+        """Counts an attempt and returns 0, or returns the seconds to wait if the limit is reached.
 
-    def is_blocked(self, key: str) -> int:
-        """Returns seconds until unblocked, or 0 if allowed."""
+        Checking and counting happen under one lock. As two steps, parallel requests all pass the check first.
+        """
         now = time.monotonic()
         with self._lock:
-            q = self._prune(key, now)
+            q = self._hits[key]
+            while q and now - q[0] > self.window:
+                q.popleft()
             if len(q) >= self.max_hits:
                 return int(self.window - (now - q[0])) + 1
+            q.append(now)
             return 0
 
-    def hit(self, key: str) -> None:
+    def undo(self, key: str) -> None:
         with self._lock:
-            self._hits[key].append(time.monotonic())
+            if self._hits[key]:
+                self._hits[key].pop()
 
     def reset(self, key: str) -> None:
         with self._lock:
