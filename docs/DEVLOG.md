@@ -83,3 +83,71 @@
 - Python's sqlite3 doesn't cover `CREATE TABLE` with a transaction by default, so a crash can leave a half-changed database.
 - Alembic sees a renamed column as drop + add. Generated migrations need reading before they're committed.
 - A test that passes with and without the fix proves nothing. My first "several migrations at once" test did exactly that.
+
+## Days 5 and 6: 2026-12-25 · Login races and structured logs
+
+**What:** Two race conditions in the login are closed. Every request now writes one JSON line with its own ID. Juice Shop is pinned to one exact image.
+
+**Why:** 8 parallel uses of one stolen token all worked, and 30 parallel password guesses all got through a limit of 5. Checking first and writing later leaves a gap in between.
+
+**Proof:** After the fix 1 of 8 works, and exactly 5 of 30. Same result five times in a row.
+
+**Learned:**
+- Put the check and the change into one database statement. Then there is no gap.
+- Count an attempt before checking the password, not after.
+- An HTTP library logged full addresses, tokens included. It happened again later with a second library, and the same test caught it.
+
+## Days 8 and 11: 2026-12-25 · Engagements and a log you can trust
+
+**What:** An engagement is one test of one lab target, and the target can't be changed. Everything that happens in it goes into a log that shows if someone edited it.
+
+**Why:** When an agent sends attacks, you need proof of what it did and didn't do. A normal table can be changed by anyone who gets into the database.
+
+**How:** Each entry is signed together with the one before it. The key isn't in the database. The database also refuses changes, but that's only a speed bump: someone with full access can remove it.
+
+**Proof:** On the running app I removed the protection and changed one word in entry 5. The app pointed at entry 5.
+
+**Learned:**
+- A plain hash chain isn't enough. Whoever changes an entry can recalculate all the hashes. With a secret key they can't.
+- Signing the number of entries matters too. Without it, cutting off the newest ones goes unnoticed.
+
+## Days 9, 10 and 22: 2026-12-25 · The agent can't leave the lab
+
+**What:** All requests go through the runner, a small container that can reach Juice Shop and nothing else.
+
+**Why:** A web page can talk a model into anything. So the question isn't "will it behave?" but "what happens when it doesn't?".
+
+**Proof:** From inside the runner there's no way to the internet, to this computer or to the backend. 19 address tricks are refused.
+
+**Found and fixed:**
+- My first idea for cutting off Juice Shop's internet didn't work on Docker Desktop. I only know because I tried to connect out from inside.
+- Juice Shop announces 12 bytes more than it sends on one page, so each request waited 6 seconds. A hostile target could do that on purpose. Now every request ends after 10 seconds.
+
+**Learned:**
+- DNS rebinding: a name can point to a safe address when you check it and to another one when you connect. So connect to the address you checked.
+- Two containers can talk through a socket file. Then there's no network between them to attack.
+
+## Days 12 to 32: 2026-12-25 · The agent, its pages and a report
+
+**What:** The agent loop with four tools, limits, approvals, findings, pages and a report. Without an API key a demo script takes the model's place and sends real requests.
+
+**Why build the loop myself:** A person has to approve single requests, and every step has to be checked and logged. That's the core of this project, so I want to own it.
+
+**Proof:** I removed 24 safety checks one at a time, and the tests noticed every time. On the running app the demo found three real holes in Juice Shop, one of them admin access through SQL injection. 6 clicks on "Approve" sent one request.
+
+**Not done:** The real Claude API hasn't been called yet, because there's no key. The code for it is tested against a stand-in.
+
+**Learned:**
+- An approval has to belong to one exact request. Otherwise the agent could swap it between looking and clicking.
+- Text can hide things: some characters are invisible or turn the reading direction around. The approval card shows them as codes.
+- The log entry comes before the request, so not even a crash can hide it.
+
+## Days 7 and 37: 2026-12-25 · Threat model and strict script rules
+
+**What:** `docs/THREAT_MODEL.md` lists each threat with its control, its test and what's still open. The browser now runs only our own scripts.
+
+**Why:** Findings contain text from a hostile target. React shows it as plain text. The script rules are the second wall in case that ever fails.
+
+**Learned:**
+- A nonce is a random code that is new for every page view. Only scripts that carry it may run.
+- Writing down what's still open is the useful part. It turned into the list of what to do next.
