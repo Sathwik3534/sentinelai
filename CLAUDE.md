@@ -54,7 +54,7 @@ cd backend && alembic revision --autogenerate -m "what changed"   # after editin
 cd backend && uvicorn app.main:app --reload --port 8000   # needs SENTINEL_JWT_SECRET, SENTINEL_AUDIT_KEY, SENTINEL_COOKIE_SECURE=false
 
 # frontend
-cd frontend && npm run lint && npm run typecheck && npm run build
+cd frontend && npm run lint && npm run typecheck && npm test && npm run build
 cd frontend && npm run dev
 
 # everything

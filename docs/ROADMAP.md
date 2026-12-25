@@ -50,7 +50,7 @@ Each task ends with passing checks, a DEVLOG entry, and a PR.
 - [ ] Day 35: Review + buffer
 
 ## Week 6 (Jan 24–30): Ship it
-- [ ] Day 36: Self-audit: Semgrep, Bandit, npm audit, ZAP baseline scan against SentinelAI itself; fix findings
+- [x] Day 36: Self-audit: Semgrep, Bandit, npm audit, ZAP baseline scan against SentinelAI itself; fix findings
 - [ ] Day 37: Nonce-based CSP, persistent rate limiter, close remaining trade-offs from README (CSP done)
 - [ ] Day 38: README glow-up: demo GIF, architecture diagram, badges, quickstart under 2 minutes
 - [ ] Day 39: Docs: SECURITY.md, CONTRIBUTING.md, issue templates, license

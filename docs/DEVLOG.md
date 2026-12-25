@@ -151,3 +151,23 @@
 **Learned:**
 - A nonce is a random code that is new for every page view. Only scripts that carry it may run.
 - Writing down what's still open is the useful part. It turned into the list of what to do next.
+
+## Day 36: 2026-12-25 · Attacking my own app
+
+**What:** Ran Semgrep, Bandit, pip-audit, npm audit and ZAP on SentinelAI itself. Then read the code like an attacker and tried every suspicion on the running app.
+
+**Result:** The scanners found nothing. Reading and trying found five problems:
+
+| Problem | Now |
+|---|---|
+| A website could point its own name at this laptop, sign up and start the agent. With an API key, that spends money | The app only answers to its own name |
+| Three 150 MB uploads without a login took the web container from 49 MB to 1.3 GB of memory | Anything over 10 KB is refused before it's read. Memory stays at 50 MB |
+| A runner taken over by a hostile page could send endless answers. They'd fill up the memory and go to the model, which costs money | Cut off at 100,000 bytes |
+| Strange input crashed 8 requests. Refused input was also sent back, passwords included | Refused properly, and never repeated |
+| Juice Shop at `localhost:3001` was handed SentinelAI's login cookie | It's opened as `127.0.0.1`, and SentinelAI doesn't work under that name |
+
+**Learned:**
+- A clean scan proves little. I planted 6 bugs to test Semgrep, and it found 3.
+- "Only reachable from this laptop" isn't protection. Every website open in the browser runs on this laptop too.
+- Browsers keep cookies apart by name, not by port.
+- All 148 tests were green while the real app turned everyone away: Next.js doesn't pass the original name on to the backend. Tests don't replace trying the real thing.

@@ -35,7 +35,9 @@ docker compose up --build
 ```
 
 - App: http://localhost:3000
-- Juice Shop: http://localhost:3001
+- Juice Shop: http://127.0.0.1:3001
+
+Don't open Juice Shop as `localhost`. Browsers share cookies between ports, so it would be handed SentinelAI's login cookie.
 
 To let Claude do the testing, put an `ANTHROPIC_API_KEY` into `.env`. A run stops at about $1. Set a spending limit in the Claude Console as well. What the target answers is then sent to the Claude API, which keeps it for 30 days with this model.
 
@@ -62,6 +64,7 @@ npm run dev            # proxies /api/* to http://localhost:8000
 
 ```bash
 cd backend && pytest -q
+cd frontend && npm test
 ```
 
 ## Architecture
@@ -73,7 +76,7 @@ Browser ──► Next.js :3000 ──(/api/* proxy)──► FastAPI ──► 
                                                  │
                                                  │ socket file, no network in between
                                                  ▼
-             lab network, no internet         runner ──► Juice Shop ◄── forwarder ◄── localhost:3001
+             lab network, no internet         runner ──► Juice Shop ◄── forwarder ◄── 127.0.0.1:3001
 ```
 
 - The browser only talks to the Next origin, so the refresh cookie is first-party and the backend has no host port.
@@ -95,7 +98,7 @@ The [threat model](docs/THREAT_MODEL.md) lists every threat with the test that c
 | Text from the target poses as instructions | Fenced off with a random tag. This only lowers the odds, so everything above works without it |
 | Findings carry scripts or links | Shown as plain text, only our own scripts may run (nonce-based CSP), marked as code in the report |
 | Someone edits the log | Entries are signed in a chain with a key that isn't in the database, and the database refuses changes. Requests are logged before they go out |
-| An answer from the target hacks the runner | No secrets, no internet, read-only, limited CPU and memory |
+| An answer from the target hacks the runner | No secrets, no internet, read-only, limited CPU and memory. The backend cuts its answers off at 100,000 bytes |
 
 ### Accounts and sessions
 
@@ -106,6 +109,9 @@ The [threat model](docs/THREAT_MODEL.md) lists every threat with the test that c
 | XSS stealing session | Access token lives in memory only; refresh token is `httpOnly` |
 | Stolen refresh token | Single-use rotation + **reuse detection**: replaying a rotated token revokes the whole token family, also when the copies arrive in parallel |
 | CSRF on cookie endpoints | `SameSite=Strict` + required `X-Requested-With` header (forces CORS preflight) + cookie scoped to `/api/auth` |
+| A website you visit uses the app behind your back (DNS rebinding) | The app only answers to its own name |
+| Juice Shop gets the login cookie | It's opened under another name, `127.0.0.1` instead of `localhost` |
+| Floods and strange input | Uploads over 10 KB are refused before they're read; refused input isn't repeated in the answer |
 | JWT forgery | Algorithm pinned (blocks `alg=none` / confusion), `iss`/`aud`/`typ`/`exp` required |
 | Brute force | Sliding-window limits per email and per IP, counted before the password check so parallel guesses can't slip past; `Retry-After` |
 | User enumeration on login | Identical error + dummy argon2 verify so timing matches |
