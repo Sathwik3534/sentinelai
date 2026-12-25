@@ -7,6 +7,7 @@ import http.client
 import ipaddress
 import secrets
 import socket
+import threading
 import time
 from typing import Any, Literal
 
@@ -19,7 +20,8 @@ from app.services.scope import ContentType, OutOfScope, Token, path_in_scope
 # Docker networks live in these ranges. Leaves out the internet, this machine itself and cloud metadata (169.254.x.x).
 LAB_NETWORKS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 MAX_BODY = 20_000
-TIMEOUT = 10  # shortcut: per read, not in total. A target that drips bytes ties up a thread until a restart.
+TIMEOUT = 10  # seconds for one request
+SEARCH_TIME = 40  # seconds for all common paths together. The backend waits 60.
 
 COMMON_PATHS = """
 /.env /.git/HEAD /.well-known/security.txt /admin /api /api-docs /api/Products /api/Users /assets /backup /config
@@ -54,17 +56,24 @@ def _address(target: str) -> str:
 
 def _send(job: RequestJob) -> dict[str, Any]:
     path = path_in_scope(job.url, job.target)
-    headers = {"Host": job.target, "User-Agent": "SentinelAI"}
+    # "close" because some servers send less than they announce. Then we'd sit there waiting for the rest.
+    headers = {"Host": job.target, "User-Agent": "SentinelAI", "Connection": "close"}
     if job.body:
         headers["Content-Type"] = job.content_type
     if job.token:
         headers["Authorization"] = f"Bearer {job.token}"
     # Connects to the address that was just checked. Looking the name up again could give a different one.
     connection = http.client.HTTPConnection(_address(job.target), int(job.target.rsplit(":", 1)[1]), timeout=TIMEOUT)
+    # The timeout above starts again with every byte that arrives. This one doesn't.
+    alarm = threading.Timer(TIMEOUT, lambda: connection.sock.shutdown(socket.SHUT_RDWR))
     try:
+        connection.connect()
+        alarm.start()
         connection.request(job.method, path, job.body.encode() or None, headers)
         response = connection.getresponse()  # http.client never follows redirects
         body = response.read(MAX_BODY + 1)
+        if not alarm.is_alive():
+            raise TimeoutError(f"no complete answer after {TIMEOUT} seconds")
         return {
             "status": response.status,
             "headers": {name: ", ".join(response.headers.get_all(name, [])) for name in response.headers},
@@ -72,6 +81,7 @@ def _send(job: RequestJob) -> dict[str, Any]:
             "truncated": len(body) > MAX_BODY,
         }
     finally:
+        alarm.cancel()
         connection.close()
 
 
@@ -102,11 +112,18 @@ def paths(job: Job) -> dict[str, Any]:
 
     try:
         unknown = get(f"/{secrets.token_hex(8)}")
-        found = []
+        found, tried = [], 0
+        deadline = time.monotonic() + SEARCH_TIME
         for path in COMMON_PATHS:
-            page = get(path)
+            if time.monotonic() > deadline:
+                break
+            tried += 1
+            try:
+                page = get(path)
+            except (OSError, http.client.HTTPException):
+                continue  # one broken page says nothing about the others
             if page["status"] != 404 and (page["status"], page["body"]) != (unknown["status"], unknown["body"]):
                 found.append({"path": path, "status": page["status"], "type": page["headers"].get("Content-Type", "")})
-        return {"found": found, "tried": len(COMMON_PATHS)}
+        return {"found": found, "tried": tried}
     except (OutOfScope, OSError, http.client.HTTPException) as e:
         return _refusal_or_error(e)

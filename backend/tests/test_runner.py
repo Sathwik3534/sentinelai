@@ -1,6 +1,7 @@
 import http.server
 import ipaddress
 import threading
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,7 +15,17 @@ seen = []
 class Lab(http.server.BaseHTTPRequestHandler):
     """A tiny stand-in for the app under test."""
 
+    protocol_version = "HTTP/1.1"  # keeps connections open, like most servers
+    hangs_on = ""
+
     def do_GET(self):
+        if self.path == self.hangs_on:
+            threading.Event().wait(2)
+        if self.path == "/drip":
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n")
+            for _ in range(30):
+                threading.Event().wait(0.1)
+                self.wfile.write(b"x")
         length = int(self.headers.get("Content-Length", 0))
         seen.append((self.command, self.path, self.headers["Host"], self.rfile.read(length)))
         status, headers, body = {
@@ -23,7 +34,8 @@ class Lab(http.server.BaseHTTPRequestHandler):
             "/ftp": (200, {"Content-Type": "text/html"}, b"files"),
         }.get(self.path, (200, {}, b"the same page for every unknown path"))
         self.send_response(status)
-        for name, value in {**headers, "Content-Length": str(len(body))}.items():
+        promised = 100 if self.path == "/short" else len(body)
+        for name, value in {**headers, "Content-Length": str(promised)}.items():
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
@@ -39,7 +51,7 @@ def lab(monkeypatch):
     """The runner, with one lab target: a local server under the name "lab"."""
     seen.clear()
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Lab)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     target = f"lab:{server.server_port}"
     monkeypatch.setenv("SENTINEL_LAB_TARGETS", f'["{target}"]')
     monkeypatch.setattr(runner, "LAB_NETWORKS", [ipaddress.ip_network("127.0.0.0/8")])
@@ -98,6 +110,32 @@ def test_redirects_are_reported_but_not_followed(lab):
 def test_huge_answers_are_cut_off(lab):
     r = lab("/big")
     assert len(r["body"]) == runner.MAX_BODY and r["truncated"]
+
+
+def test_a_page_shorter_than_promised_costs_no_time(lab, monkeypatch):
+    # Juice Shop does this on /ftp: it announces 12 bytes more than it sends
+    monkeypatch.setattr(runner, "TIMEOUT", 1)
+    assert lab("/short")["status"] == 200
+
+
+def test_a_target_cannot_keep_us_busy_byte_by_byte(lab, monkeypatch):
+    monkeypatch.setattr(runner, "TIMEOUT", 0.5)
+    start = time.monotonic()
+    r = lab("/drip")
+    assert time.monotonic() - start < 1.5
+    assert "error" in r
+
+
+def test_one_hanging_page_does_not_spoil_the_search(lab, monkeypatch):
+    monkeypatch.setattr(runner, "TIMEOUT", 0.5)
+    monkeypatch.setattr(Lab, "hangs_on", "/backup")
+    r = lab.api.post("/paths", json={"target": lab.target}).json()
+    assert [f["path"] for f in r["found"]] == ["/ftp"]
+
+
+def test_the_search_stops_when_its_time_is_up(lab, monkeypatch):
+    monkeypatch.setattr(runner, "SEARCH_TIME", -1)
+    assert lab.api.post("/paths", json={"target": lab.target}).json() == {"found": [], "tried": 0}
 
 
 def test_find_paths_ignores_pages_that_exist_for_every_path(lab):
