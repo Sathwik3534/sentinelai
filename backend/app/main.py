@@ -12,7 +12,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from app.config import get_settings
 from app.db import check_migrations
 from app.logs import configure_logging, request_id
-from app.routers import auth, health
+from app.routers import auth, engagements, health
 
 configure_logging()
 log = logging.getLogger(__name__)
@@ -72,3 +72,4 @@ async def wrap_request(request: Request, call_next: RequestResponseEndpoint) -> 
 
 app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(engagements.router)

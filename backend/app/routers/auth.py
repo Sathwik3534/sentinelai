@@ -1,5 +1,5 @@
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -31,11 +31,6 @@ login_limiter_ip = SlidingWindowLimiter(_settings.login_max_attempts * 4, _setti
 register_limiter_ip = SlidingWindowLimiter(10, 60 * 60)
 
 _BAD_CREDS = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-
-
-def _aware(dt: datetime) -> datetime:
-    # SQLite drops tzinfo; everything we store is UTC.
-    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def _client_ip(request: Request) -> str:
@@ -165,7 +160,7 @@ def refresh(
     if current.revoked_at is not None:
         return _reuse_detected(db, current.family_id)
 
-    if _aware(current.expires_at) <= utcnow():
+    if current.expires_at <= utcnow():
         current.revoked_at = utcnow()
         db.commit()
         return _reject_refresh("Session expired")

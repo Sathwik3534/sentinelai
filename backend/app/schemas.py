@@ -1,6 +1,9 @@
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from app.config import get_settings
 
 
 class RegisterIn(BaseModel):
@@ -35,3 +38,40 @@ class UserOut(BaseModel):
     id: str
     email: EmailStr
     created_at: datetime
+
+
+class EngagementIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    target: str
+
+    @field_validator("target")
+    @classmethod
+    def only_the_lab(cls, v: str) -> str:
+        if v not in get_settings().lab_targets:
+            raise ValueError("not a lab target")
+        return v
+
+
+class EngagementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    target: str
+    created_at: datetime
+    closed_at: datetime | None
+
+
+class AuditEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    seq: int
+    at: datetime
+    actor: str
+    action: str
+    detail: dict[str, Any]
+
+
+class AuditOut(BaseModel):
+    broken_at: int | None  # the first entry someone changed or removed
+    events: list[AuditEventOut]

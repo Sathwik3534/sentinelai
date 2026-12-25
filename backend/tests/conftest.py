@@ -1,10 +1,12 @@
 import os
+import sqlite3
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 os.environ["SENTINEL_JWT_SECRET"] = "test-secret-" + "x" * 40
+os.environ["SENTINEL_AUDIT_KEY"] = "test-audit-key-" + "x" * 40
 os.environ["SENTINEL_DATABASE_URL"] = "sqlite:///./data/test.db"
 os.environ["SENTINEL_COOKIE_SECURE"] = "false"  # TestClient talks plain http
 
@@ -28,8 +30,11 @@ def migrated_database():
 @pytest.fixture(autouse=True)
 def fresh_state():
     with engine.begin() as conn:
+        sqlite = conn.connection.driver_connection
+        sqlite.setconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_TRIGGER, False)  # the audit log refuses deletes
         for table in reversed(Base.metadata.sorted_tables):
             conn.execute(table.delete())
+        sqlite.setconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_TRIGGER, True)
     for lim in (auth_router.login_limiter_email, auth_router.login_limiter_ip, auth_router.register_limiter_ip):
         lim._hits.clear()
     yield
@@ -44,6 +49,13 @@ def client():
 CSRF = {"X-Requested-With": "sentinelai"}
 EMAIL = "sathwik@example.com"
 PASSWORD = "correct-horse-battery"
+
+
+def sign_in(client, email):
+    """Creates an account and returns the headers for its requests."""
+    client.post("/api/auth/register", json={"email": email, "password": PASSWORD})
+    token = client.post("/api/auth/login", json={"email": email, "password": PASSWORD}).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture

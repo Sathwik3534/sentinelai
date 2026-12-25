@@ -18,7 +18,7 @@ Agentic pentest assistant. Claude drives scoped recon and testing against a deli
 
 ```bash
 cp .env.example .env
-python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste into SENTINEL_JWT_SECRET
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # run twice: SENTINEL_JWT_SECRET and SENTINEL_AUDIT_KEY
 docker compose up --build
 ```
 
@@ -33,7 +33,7 @@ docker compose up --build
 cd backend
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-export SENTINEL_JWT_SECRET=<generated> SENTINEL_COOKIE_SECURE=false
+export SENTINEL_JWT_SECRET=<generated> SENTINEL_AUDIT_KEY=<generated> SENTINEL_COOKIE_SECURE=false
 alembic upgrade head   # creates or updates the tables
 uvicorn app.main:app --reload --port 8000
 

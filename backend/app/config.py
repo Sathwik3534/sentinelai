@@ -12,8 +12,18 @@ class DatabaseSettings(BaseSettings):
     database_url: str = "sqlite:///./data/sentinel.db"
 
 
-class Settings(DatabaseSettings):
+class LabSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="SENTINEL_", extra="ignore")
+
+    # The only places the agent may ever touch, as "host:port"
+    lab_targets: list[str] = ["juice-shop:3000"]
+
+
+class Settings(DatabaseSettings, LabSettings):
     env: str = "dev"
+
+    # Signs the audit log. Separate from the JWT secret, so replacing that one doesn't invalidate old logs.
+    audit_key: str = Field(..., min_length=32)
 
     # JWT access tokens (short-lived, held in memory by the frontend)
     jwt_secret: str = Field(..., min_length=32)
@@ -35,11 +45,11 @@ class Settings(DatabaseSettings):
     login_max_attempts: int = 5
     login_window_seconds: int = 15 * 60
 
-    @field_validator("jwt_secret")
+    @field_validator("jwt_secret", "audit_key")
     @classmethod
     def reject_placeholder_secret(cls, v: str) -> str:
         if "change-me" in v.lower():
-            raise ValueError("SENTINEL_JWT_SECRET is still the placeholder; generate a real one")
+            raise ValueError("still the placeholder from .env.example; generate a real one")
         return v
 
 

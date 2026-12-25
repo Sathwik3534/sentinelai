@@ -50,7 +50,7 @@ cd backend && pytest -q
 cd backend && ruff check . && ruff format --check . && mypy
 cd backend && alembic upgrade head   # before the first run, and whenever there are new migrations
 cd backend && alembic revision --autogenerate -m "what changed"   # after editing app/models.py
-cd backend && uvicorn app.main:app --reload --port 8000   # needs SENTINEL_JWT_SECRET, SENTINEL_COOKIE_SECURE=false
+cd backend && uvicorn app.main:app --reload --port 8000   # needs SENTINEL_JWT_SECRET, SENTINEL_AUDIT_KEY, SENTINEL_COOKIE_SECURE=false
 
 # frontend
 cd frontend && npm run lint && npm run typecheck && npm run build
