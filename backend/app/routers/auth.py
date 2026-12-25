@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
@@ -22,6 +23,7 @@ from app.security import (
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+log = logging.getLogger(__name__)
 
 _settings = get_settings()
 login_limiter_email = SlidingWindowLimiter(_settings.login_max_attempts, _settings.login_window_seconds)
@@ -90,6 +92,7 @@ def _revoke_family(db: Session, family_id: str) -> None:
 
 def _reuse_detected(db: Session, family_id: str) -> JSONResponse:
     """A rotated token was used again, so someone has a stolen copy. Kill the whole login session."""
+    log.warning("stolen refresh token", extra={"fields": {"family_id": family_id}})
     _revoke_family(db, family_id)
     db.commit()
     return _reject_refresh("Session revoked")
@@ -120,12 +123,15 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     ip_key = f"ip:{ip}"
     # Count the attempt before checking the password: the check is slow, and parallel guesses would slip in meanwhile.
     if wait := login_limiter_ip.hit(ip_key) or login_limiter_email.hit(email_key):
+        log.warning("login blocked", extra={"fields": {"ip": ip}})
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts", headers={"Retry-After": str(wait)})
 
     user = db.scalar(select(User).where(User.email == body.email))
     # Always run argon2 verify (dummy hash when user is missing) so timing doesn't leak which emails exist.
     ok = verify_password(body.password, user.password_hash if user else None)
     if not ok or user is None or not user.is_active:
+        # Not the typed email: people type passwords into the wrong box.
+        log.warning("login failed", extra={"fields": {"user_id": user.id if user else None, "ip": ip}})
         raise _BAD_CREDS
 
     login_limiter_email.reset(email_key)
@@ -135,6 +141,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
 
     raw, _ = _issue_refresh(db, user.id, family_id=_uuid(), user_agent=request.headers.get("user-agent"))
     db.commit()
+    log.info("login ok", extra={"fields": {"user_id": user.id, "ip": ip}})
 
     access, ttl = create_access_token(user.id)
     _set_refresh_cookie(response, raw)

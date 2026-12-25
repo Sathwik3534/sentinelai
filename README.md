@@ -74,7 +74,8 @@ Browser ──► Next.js :3000 ──(/api/* proxy)──► FastAPI :8000 ─�
 | Brute force | Sliding-window limits per email and per IP, counted before the password check so parallel guesses can't slip past; `Retry-After` |
 | User enumeration on login | Identical error + dummy argon2 verify so timing matches |
 | Weak/placeholder secret | App refuses to boot with a short or placeholder `JWT_SECRET` |
-| Password hashes in logs | Database errors are logged without their values |
+| Secrets in logs, forged log lines | JSON lines with our own request IDs; no query strings, bodies, tokens or typed emails; database errors are logged without their values |
+| Attack goes unnoticed | Failed and blocked logins and stolen refresh tokens are logged as warnings |
 | Faulty or hijacked database migration | Runs in its own container with no network and no secrets; all-or-nothing; the app refuses to boot on a database that doesn't match |
 | Container breakout blast radius | Non-root users, `cap_drop: ALL`, `no-new-privileges`, read-only backend FS, loopback-only ports |
 

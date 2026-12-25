@@ -1,13 +1,21 @@
+import logging
+import time
+import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import RequestResponseEndpoint
 
 from app.config import get_settings
 from app.db import check_migrations
+from app.logs import configure_logging, request_id
 from app.routers import auth, health
+
+configure_logging()
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -38,8 +46,21 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def security_headers(request: Request, call_next: RequestResponseEndpoint) -> Response:
-    response = await call_next(request)
+async def wrap_request(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    """Request ID, one log line and security headers for every request."""
+    rid = uuid.uuid4().hex  # always ours: an ID sent by the client could be fake
+    request_id.set(rid)
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        log.exception("unexpected error")
+        response = JSONResponse({"detail": "Internal error", "request_id": rid}, status_code=500)
+    if request.url.path != "/api/health":  # Docker asks every 10 seconds
+        # No query string, headers or body: they can hold tokens and personal data.
+        fields = {"method": request.method, "path": request.url.path, "status": response.status_code}
+        log.info("request", extra={"fields": {**fields, "ms": round((time.perf_counter() - start) * 1000)}})
+    response.headers["X-Request-ID"] = rid
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
