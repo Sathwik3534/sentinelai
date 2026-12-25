@@ -1,28 +1,9 @@
 import pytest
 
 from app.main import app
-from tests.conftest import sign_in
 
-TARGET = "juice-shop:3000"
 # Everything else must refuse a request without a login. New endpoints are covered automatically.
 PUBLIC = {"/api/health", "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout"}
-
-
-@pytest.fixture
-def alice(client):
-    return sign_in(client, "alice@example.com")
-
-
-@pytest.fixture
-def mallory(client):
-    return sign_in(client, "mallory@example.com")
-
-
-@pytest.fixture
-def engagement(client, alice):
-    r = client.post("/api/engagements", json={"name": "First test", "target": TARGET}, headers=alice)
-    assert r.status_code == 201
-    return r.json()
 
 
 def test_every_endpoint_needs_a_login(client):

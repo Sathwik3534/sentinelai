@@ -9,6 +9,7 @@ os.environ["SENTINEL_JWT_SECRET"] = "test-secret-" + "x" * 40
 os.environ["SENTINEL_AUDIT_KEY"] = "test-audit-key-" + "x" * 40
 os.environ["SENTINEL_DATABASE_URL"] = "sqlite:///./data/test.db"
 os.environ["SENTINEL_COOKIE_SECURE"] = "false"  # TestClient talks plain http
+os.environ["ANTHROPIC_API_KEY"] = ""  # tests must never spend money
 
 import pytest
 from alembic import command
@@ -49,6 +50,7 @@ def client():
 CSRF = {"X-Requested-With": "sentinelai"}
 EMAIL = "sathwik@example.com"
 PASSWORD = "correct-horse-battery"
+TARGET = "juice-shop:3000"
 
 
 def sign_in(client, email):
@@ -56,6 +58,23 @@ def sign_in(client, email):
     client.post("/api/auth/register", json={"email": email, "password": PASSWORD})
     token = client.post("/api/auth/login", json={"email": email, "password": PASSWORD}).json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def alice(client):
+    return sign_in(client, "alice@example.com")
+
+
+@pytest.fixture
+def mallory(client):
+    return sign_in(client, "mallory@example.com")
+
+
+@pytest.fixture
+def engagement(client, alice):
+    r = client.post("/api/engagements", json={"name": "First test", "target": TARGET}, headers=alice)
+    assert r.status_code == 201
+    return r.json()
 
 
 @pytest.fixture

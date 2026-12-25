@@ -75,3 +75,35 @@ class AuditEventOut(BaseModel):
 class AuditOut(BaseModel):
     broken_at: int | None  # the first entry someone changed or removed
     events: list[AuditEventOut]
+
+
+class RunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    status: str
+    demo: bool
+    pending: dict[str, Any] | None
+    steps: int
+    cost: float
+    summary: str | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
+class DecisionIn(BaseModel):
+    step: int  # the run's `steps` when the person saw the request
+    approve: bool
+
+
+class FindingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    severity: str
+    endpoint: str
+    evidence: str
+    steps: str
+    fix: str
+    created_at: datetime

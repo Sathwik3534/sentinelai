@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -44,6 +44,18 @@ class Settings(DatabaseSettings, LabSettings):
     # Brute-force protection on /login
     login_max_attempts: int = 5
     login_window_seconds: int = 15 * 60
+
+    # Without a key the agent follows a fixed script instead of asking Claude (services/demo.py)
+    anthropic_api_key: SecretStr = Field(default=SecretStr(""), validation_alias="ANTHROPIC_API_KEY")
+
+    # How the backend talks to the runner container
+    runner_socket: str = "/run/lab/runner.sock"
+
+    # At the first of these limits the agent has to stop and sum up
+    run_max_steps: int = 30
+    run_max_usd: float = 1.0
+    run_max_seconds: int = 15 * 60  # waiting for a person doesn't count
+    runs_per_day: int = 20  # per user
 
     @field_validator("jwt_secret", "audit_key")
     @classmethod

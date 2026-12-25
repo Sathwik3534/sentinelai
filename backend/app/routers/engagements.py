@@ -7,7 +7,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import AuditEvent, Engagement, User, utcnow
 from app.schemas import AuditOut, EngagementIn, EngagementOut
-from app.services import audit
+from app.services import agent, audit
 
 router = APIRouter(prefix="/api", tags=["engagements"])
 
@@ -58,6 +58,7 @@ def close(engagement: Engagement = Depends(own_engagement), db: Session = Depend
         .returning(Engagement.id)
     )
     if just_closed:
+        agent.stop(db, engagement.id, engagement.owner_id)
         audit.record(db, engagement.id, engagement.owner_id, "engagement closed", {})
     db.commit()
     db.refresh(engagement)

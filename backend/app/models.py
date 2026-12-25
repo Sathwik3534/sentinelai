@@ -2,7 +2,19 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, Dialect, ForeignKey, String, TypeDecorator, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Dialect,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    TypeDecorator,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -89,3 +101,42 @@ class AuditEvent(Base):
     action: Mapped[str] = mapped_column(String(40))
     detail: Mapped[dict[str, Any]] = mapped_column(JSON)
     signature: Mapped[str] = mapped_column(String(64))
+
+
+class Run(Base):
+    """One go at an engagement by the agent. Saved after every step, so a person can take their time to decide."""
+
+    __tablename__ = "runs"
+    __table_args__ = (
+        # One active run per engagement, no matter how fast someone clicks "Start"
+        Index("one_active_run", "engagement_id", unique=True, sqlite_where=text("status IN ('running', 'waiting')")),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("engagements.id"), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="running")  # or waiting, done, failed, stopped
+    demo: Mapped[bool]
+    messages: Mapped[list[dict[str, Any]]] = mapped_column(JSON)  # the conversation with the model
+    pending: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))  # waits for a person's yes or no
+    steps: Mapped[int] = mapped_column(default=0)
+    cost: Mapped[float] = mapped_column(default=0)  # in dollars
+    summary: Mapped[str | None] = mapped_column(Text)  # the agent's last words, or why it failed
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class Finding(Base):
+    """A security problem the agent reported. Everything in it comes from the model, so show it only as plain text."""
+
+    __tablename__ = "findings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    engagement_id: Mapped[str] = mapped_column(ForeignKey("engagements.id"), index=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"))
+    title: Mapped[str] = mapped_column(String(200))
+    severity: Mapped[str] = mapped_column(String(10))
+    endpoint: Mapped[str] = mapped_column(String(300))
+    evidence: Mapped[str] = mapped_column(Text)
+    steps: Mapped[str] = mapped_column(Text)
+    fix: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

@@ -12,7 +12,8 @@ from starlette.middleware.base import RequestResponseEndpoint
 from app.config import get_settings
 from app.db import check_migrations
 from app.logs import configure_logging, request_id
-from app.routers import auth, engagements, health
+from app.routers import auth, engagements, health, runs
+from app.services import agent
 
 configure_logging()
 log = logging.getLogger(__name__)
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
     check_migrations()
+    agent.fail_interrupted()
     yield
 
 
@@ -73,3 +75,4 @@ async def wrap_request(request: Request, call_next: RequestResponseEndpoint) -> 
 app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(engagements.router)
+app.include_router(runs.router)
