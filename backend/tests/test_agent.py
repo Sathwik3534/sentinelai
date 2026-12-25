@@ -170,6 +170,7 @@ def test_a_declined_request_is_never_sent(session):
 def test_an_approval_counts_once_and_only_for_the_request_you_saw(session):
     run = session.start(use("send", **LOGIN), say("ok"))
     assert session.decide(run, approve=True, step=run["steps"] - 1) == 409
+    assert session.decide(run, approve=True, step=10**30) == 422  # too big for the database
     assert session.sent == []
     with ThreadPoolExecutor(8) as pool:
         codes = list(pool.map(lambda _: session.decide(run, approve=True), range(8)))

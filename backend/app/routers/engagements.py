@@ -66,11 +66,9 @@ def close(engagement: Engagement = Depends(own_engagement), db: Session = Depend
 
 
 @router.get("/engagements/{engagement_id}/audit", response_model=AuditOut)
-def read_audit(
-    after: int = 0, engagement: Engagement = Depends(own_engagement), db: Session = Depends(get_db)
-) -> dict[str, object]:
+def read_audit(engagement: Engagement = Depends(own_engagement), db: Session = Depends(get_db)) -> dict[str, object]:
     events = select(AuditEvent).where(
-        AuditEvent.engagement_id == engagement.id, AuditEvent.seq > after, AuditEvent.seq <= engagement.audit_count
+        AuditEvent.engagement_id == engagement.id, AuditEvent.seq <= engagement.audit_count
     )
     return {
         "broken_at": audit.first_broken_entry(db, engagement),

@@ -5,7 +5,9 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import RequestResponseEndpoint
 
@@ -45,6 +47,15 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
 )
+# Any website can point its own name at this machine (DNS rebinding). Its pages could then use the app like our own.
+# In Docker the frontend checks the name, and calls this one "backend".
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "backend"])
+
+
+@app.exception_handler(RequestValidationError)
+async def refuse_input(_: Request, e: RequestValidationError) -> JSONResponse:
+    """Like FastAPI's own, but without repeating the input: it can be a password, or characters we can't send back."""
+    return JSONResponse({"detail": [{k: error[k] for k in ("type", "loc", "msg")} for error in e.errors()]}, 422)
 
 
 @app.middleware("http")

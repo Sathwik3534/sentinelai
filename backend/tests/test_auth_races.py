@@ -3,6 +3,7 @@
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -33,9 +34,8 @@ def test_refresh_token_works_only_once_in_parallel(client, registered, monkeypat
         return clock()
 
     monkeypatch.setattr(auth, "utcnow", clock_that_waits)
-    codes = in_parallel(
-        8, lambda: TestClient(app, cookies={"sentinel_rt": stolen}).post("/api/auth/refresh", headers=CSRF).status_code
-    )
+    device = partial(TestClient, app, base_url="http://localhost", cookies={"sentinel_rt": stolen})
+    codes = in_parallel(8, lambda: device().post("/api/auth/refresh", headers=CSRF).status_code)
     assert sorted(codes) == [200] + [401] * 7
     with SessionLocal() as db:  # the other 7 look like theft, so the winner's new token has to die as well
         assert db.scalars(select(RefreshToken).where(RefreshToken.revoked_at.is_(None))).all() == []

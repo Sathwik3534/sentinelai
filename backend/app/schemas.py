@@ -92,7 +92,7 @@ class RunOut(BaseModel):
 
 
 class DecisionIn(BaseModel):
-    step: int  # the run's `steps` when the person saw the request
+    step: int = Field(ge=0, le=1000)  # the run's `steps` when the person saw the request
     approve: bool
 
 

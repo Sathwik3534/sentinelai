@@ -175,7 +175,7 @@ def test_logout_all_kills_every_session(client, registered):
 
     from app.main import app
 
-    other = TestClient(app)  # second device
+    other = TestClient(app, base_url="http://localhost")  # second device
     login(other)
     token = login(client).json()["access_token"]
     assert client.post("/api/auth/logout-all", headers=bearer(token)).status_code == 204

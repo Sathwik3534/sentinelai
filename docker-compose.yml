@@ -77,8 +77,9 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # Lets you open Juice Shop at localhost:3001. A port can't be opened on a network without internet, so this passes
-  # the traffic on and Juice Shop itself stays cut off.
+  # Lets you open Juice Shop at 127.0.0.1:3001. A port can't be opened on a network without internet, so this passes
+  # the traffic on and Juice Shop itself stays cut off. Don't open it as localhost: browsers share cookies between
+  # ports, so it would be handed SentinelAI's login cookie.
   juice-door:
     image: alpine/socat:1.8.1.1@sha256:7f9a06753033f2b7de18edc2353f2c15153413d95a039163c6db270fc7a6c3b0
     command: ["tcp-listen:3000,fork,reuseaddr", "tcp-connect:juice-shop:3000"]
