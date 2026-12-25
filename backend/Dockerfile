@@ -6,10 +6,12 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
+COPY alembic.ini .
+COPY migrations ./migrations
 COPY app ./app
 
 # Run as non-root
-RUN useradd --create-home --uid 10001 sentinel && mkdir -p /app/data && chown -R sentinel /app/data
+RUN useradd --create-home --uid 10001 sentinel && mkdir -p /app/data /run/lab && chown sentinel /app/data /run/lab
 USER sentinel
 
 EXPOSE 8000

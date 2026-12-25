@@ -67,3 +67,107 @@
 - First lint runs are mostly noise. I turned off `assert` and fake-password rules for tests only, so they still work on app code.
 - gitleaks' pre-commit hook only looks at staged changes. Finding old secrets needs a separate history scan.
 - mypy runs only in CI, because a hook doesn't have the project's Python packages.
+
+## Day 4: 2026-12-25 · Database migrations
+
+**What:** Alembic replaces `create_all()`. In Docker, a separate `migrate` job updates the database before the backend starts. The app refuses to start on a database that doesn't match the code.
+
+**Why:** `create_all()` can only add missing tables, never change existing ones. The job gets no network and no secrets, because it only needs the database file.
+
+**Proof:** Signed up on the Day 3 version, then upgraded: same data, still logged in. Shipped a migration that drops a table and crashes: it was undone and the backend didn't start. Removed the safety lines one at a time and the tests noticed all but one (turning foreign keys off, which is already SQLite's default).
+
+**Found and fixed:** A database error wrote the user's email and password hash into the server log.
+
+**Learned:**
+- SQLite changes a column by copying the table and dropping the original. With foreign keys on, that drop also deletes every linked row, so "allow longer emails" would have logged everyone out.
+- Python's sqlite3 doesn't cover `CREATE TABLE` with a transaction by default, so a crash can leave a half-changed database.
+- Alembic sees a renamed column as drop + add. Generated migrations need reading before they're committed.
+- A test that passes with and without the fix proves nothing. My first "several migrations at once" test did exactly that.
+
+## Days 5 and 6: 2026-12-25 · Login races and structured logs
+
+**What:** Two race conditions in the login are closed. Every request now writes one JSON line with its own ID. Juice Shop is pinned to one exact image.
+
+**Why:** 8 parallel uses of one stolen token all worked, and 30 parallel password guesses all got through a limit of 5. Checking first and writing later leaves a gap in between.
+
+**Proof:** After the fix 1 of 8 works, and exactly 5 of 30. Same result five times in a row.
+
+**Learned:**
+- Put the check and the change into one database statement. Then there is no gap.
+- Count an attempt before checking the password, not after.
+- An HTTP library logged full addresses, tokens included. It happened again later with a second library, and the same test caught it.
+
+## Days 8 and 11: 2026-12-25 · Engagements and a log you can trust
+
+**What:** An engagement is one test of one lab target, and the target can't be changed. Everything that happens in it goes into a log that shows if someone edited it.
+
+**Why:** When an agent sends attacks, you need proof of what it did and didn't do. A normal table can be changed by anyone who gets into the database.
+
+**How:** Each entry is signed together with the one before it. The key isn't in the database. The database also refuses changes, but that's only a speed bump: someone with full access can remove it.
+
+**Proof:** On the running app I removed the protection and changed one word in entry 5. The app pointed at entry 5.
+
+**Learned:**
+- A plain hash chain isn't enough. Whoever changes an entry can recalculate all the hashes. With a secret key they can't.
+- Signing the number of entries matters too. Without it, cutting off the newest ones goes unnoticed.
+
+## Days 9, 10 and 22: 2026-12-25 · The agent can't leave the lab
+
+**What:** All requests go through the runner, a small container that can reach Juice Shop and nothing else.
+
+**Why:** A web page can talk a model into anything. So the question isn't "will it behave?" but "what happens when it doesn't?".
+
+**Proof:** From inside the runner there's no way to the internet, to this computer or to the backend. 19 address tricks are refused.
+
+**Found and fixed:**
+- My first idea for cutting off Juice Shop's internet didn't work on Docker Desktop. I only know because I tried to connect out from inside.
+- Juice Shop announces 12 bytes more than it sends on one page, so each request waited 6 seconds. A hostile target could do that on purpose. Now every request ends after 10 seconds.
+
+**Learned:**
+- DNS rebinding: a name can point to a safe address when you check it and to another one when you connect. So connect to the address you checked.
+- Two containers can talk through a socket file. Then there's no network between them to attack.
+
+## Days 12 to 32: 2026-12-25 · The agent, its pages and a report
+
+**What:** The agent loop with four tools, limits, approvals, findings, pages and a report. Without an API key a demo script takes the model's place and sends real requests.
+
+**Why build the loop myself:** A person has to approve single requests, and every step has to be checked and logged. That's the core of this project, so I want to own it.
+
+**Proof:** I removed 24 safety checks one at a time, and the tests noticed every time. On the running app the demo found three real holes in Juice Shop, one of them admin access through SQL injection. 6 clicks on "Approve" sent one request.
+
+**Not done:** The real Claude API hasn't been called yet, because there's no key. The code for it is tested against a stand-in.
+
+**Learned:**
+- An approval has to belong to one exact request. Otherwise the agent could swap it between looking and clicking.
+- Text can hide things: some characters are invisible or turn the reading direction around. The approval card shows them as codes.
+- The log entry comes before the request, so not even a crash can hide it.
+
+## Days 7 and 37: 2026-12-25 · Threat model and strict script rules
+
+**What:** `docs/THREAT_MODEL.md` lists each threat with its control, its test and what's still open. The browser now runs only our own scripts.
+
+**Why:** Findings contain text from a hostile target. React shows it as plain text. The script rules are the second wall in case that ever fails.
+
+**Learned:**
+- A nonce is a random code that is new for every page view. Only scripts that carry it may run.
+- Writing down what's still open is the useful part. It turned into the list of what to do next.
+
+## Day 36: 2026-12-25 · Attacking my own app
+
+**What:** Ran Semgrep, Bandit, pip-audit, npm audit and ZAP on SentinelAI itself. Then read the code like an attacker and tried every suspicion on the running app.
+
+**Result:** The scanners found nothing. Reading and trying found five problems:
+
+| Problem | Now |
+|---|---|
+| A website could point its own name at this laptop, sign up and start the agent. With an API key, that spends money | The app only answers to its own name |
+| Three 150 MB uploads without a login took the web container from 49 MB to 1.3 GB of memory | Anything over 10 KB is refused before it's read. Memory stays at 50 MB |
+| A runner taken over by a hostile page could send endless answers. They'd fill up the memory and go to the model, which costs money | Cut off at 100,000 bytes |
+| Strange input crashed 8 requests. Refused input was also sent back, passwords included | Refused properly, and never repeated |
+| Juice Shop at `localhost:3001` was handed SentinelAI's login cookie | It's opened as `127.0.0.1`, and SentinelAI doesn't work under that name |
+
+**Learned:**
+- A clean scan proves little. I planted 6 bugs to test Semgrep, and it found 3.
+- "Only reachable from this laptop" isn't protection. Every website open in the browser runs on this laptop too.
+- Browsers keep cookies apart by name, not by port.
+- All 148 tests were green while the real app turned everyone away: Next.js doesn't pass the original name on to the backend. Tests don't replace trying the real thing.

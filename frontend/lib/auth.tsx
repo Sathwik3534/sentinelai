@@ -20,7 +20,7 @@ type AuthState = {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  apiFetch: (path: string, init?: RequestInit) => Promise<Response>;
+  api: <T>(path: string, body?: object) => Promise<T>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback((): Promise<string | null> => {
     if (!refreshing.current) {
-      refreshing.current = (async () => {
+      const run = async () => {
         try {
           const res = await fetch("/api/auth/refresh", { method: "POST", headers: CSRF, credentials: "same-origin" });
           if (!res.ok) {
@@ -63,7 +63,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } finally {
           refreshing.current = null;
         }
-      })();
+      };
+      // One tab at a time: two tabs sending the same cookie at once would look like a stolen token.
+      // navigator.locks is missing on plain http (except localhost).
+      refreshing.current = (async () =>
+        navigator.locks ? await navigator.locks.request("sentinel-refresh", run) : await run())();
     }
     return refreshing.current;
   }, []);
@@ -87,6 +91,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return res;
     },
     [refresh],
+  );
+
+  /** GET, or POST when there is a body. Throws an ApiError whose message can be shown to the user. */
+  const api = useCallback(
+    async <T,>(path: string, body?: object): Promise<T> => {
+      const post = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+      const res = await apiFetch(path, body && post);
+      if (!res.ok) throw await errorFrom(res);
+      return res.json();
+    },
+    [apiFetch],
   );
 
   const loadMe = useCallback(async () => {
@@ -136,8 +151,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, ready, login, register, logout, apiFetch }),
-    [user, ready, login, register, logout, apiFetch],
+    () => ({ user, ready, login, register, logout, api }),
+    [user, ready, login, register, logout, api],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

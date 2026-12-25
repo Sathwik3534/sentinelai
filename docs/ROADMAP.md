@@ -8,50 +8,50 @@ Each task ends with passing checks, a DEVLOG entry, and a PR.
 - [x] Day 1: Git + GitHub repo, first push, branch protection on `main`; correct the README network-isolation claim before going public
 - [x] Day 2: CI with GitHub Actions: pytest, tsc, next build on every PR
 - [x] Day 3: Linting: ruff + mypy (backend), ESLint (frontend), pre-commit hooks
-- [ ] Day 4: Alembic migrations (replace create_all)
-- [ ] Day 5: Structured JSON logging + request IDs
-- [ ] Day 6: Fix two auth race conditions (refresh token reuse, login rate-limit bypass) with concurrent tests; pin the Juice Shop image; Makefile for common commands
-- [ ] Day 7: Review: threat model v1 (`docs/THREAT_MODEL.md`), DEVLOG catch-up
+- [x] Day 4: Alembic migrations (replace create_all)
+- [x] Day 5: Structured JSON logging + request IDs
+- [x] Day 6: Fix two auth race conditions (refresh token reuse, login rate-limit bypass) with concurrent tests; pin the Juice Shop image (Makefile skipped: `make` isn't on this laptop, and the commands are in CLAUDE.md)
+- [x] Day 7: Review: threat model v1 (`docs/THREAT_MODEL.md`), DEVLOG catch-up
 
 ## Week 2 (Dec 27–Jan 2): Engagements + scope engine
-- [ ] Day 8: Engagement model + CRUD API (owner-only access, IDOR tests)
-- [ ] Day 9: Scope engine: allowlist of hosts/ports, DNS resolution checks, block private/metadata IPs not in scope (SSRF-safe)
-- [ ] Day 10: Scope engine tests: DNS rebinding, IP encodings (`0x7f.1`, `2130706433`), redirects out of scope
-- [ ] Day 11: Audit log: append-only, hash-chained entries (tamper-evident)
-- [ ] Day 12: Frontend: engagements list + create form + detail page
-- [ ] Day 13: Frontend: audit log viewer
+- [x] Day 8: Engagement model + CRUD API (owner-only access, IDOR tests)
+- [x] Day 9: Scope engine: allowlist of hosts/ports, DNS resolution checks, block private/metadata IPs not in scope (SSRF-safe)
+- [x] Day 10: Scope engine tests: DNS rebinding, IP encodings (`0x7f.1`, `2130706433`), redirects out of scope
+- [x] Day 11: Audit log: append-only, hash-chained entries (tamper-evident)
+- [x] Day 12: Frontend: engagements list + create form + detail page
+- [x] Day 13: Frontend: audit log viewer
 - [ ] Day 14: Review + buffer
 
 ## Week 3 (Jan 3–9): Agent core
-- [ ] Day 15: Claude API client wrapper: retries, timeouts, token accounting
-- [ ] Day 16: Tool registry: typed tool schemas, every call passes through the scope engine
-- [ ] Day 17: Agent loop: plan → tool call → observe, with step/token/time budgets
-- [ ] Day 18: Runs persisted to DB (resume, inspect every step)
-- [ ] Day 19: Live streaming of agent steps to the UI (SSE)
-- [ ] Day 20: Run view UI: timeline of thoughts, tool calls, results
+- [x] Day 15: Claude API client wrapper: retries, timeouts, token accounting
+- [x] Day 16: Tool registry: typed tool schemas, every call passes through the scope engine
+- [x] Day 17: Agent loop: plan → tool call → observe, with step/token/time budgets
+- [x] Day 18: Runs persisted to DB (resume, inspect every step)
+- [x] Day 19: Live agent steps in the UI (refreshes every 2 seconds instead of SSE, which is simpler)
+- [x] Day 20: Run view UI: timeline of thoughts, tool calls, results
 - [ ] Day 21: Review + buffer
 
 ## Week 4 (Jan 10–16): Tools, sandbox, human-in-the-loop
-- [ ] Day 22: Sandbox first: tools run in a throwaway container on `lab` network only, resource limits; remove Juice Shop's internet route
-- [ ] Day 23: Tool: HTTP probe + security header analyzer
-- [ ] Day 24: Tool: directory/endpoint discovery (rate-limited wordlist)
-- [ ] Day 25: Approval gate: risky tools pause the run until the user approves in UI
-- [ ] Day 26: Prompt-injection defenses: untrusted-content wrapping, tool-output size caps, injection test cases from Juice Shop pages
-- [ ] Day 27: Tool: auth/injection checks on Juice Shop login (lab only)
+- [x] Day 22: Sandbox first: tools run in a throwaway container on `lab` network only, resource limits; remove Juice Shop's internet route
+- [x] Day 23: Tool: HTTP probe that returns all headers for the agent to judge
+- [x] Day 24: Tool: directory/endpoint discovery (rate-limited wordlist)
+- [x] Day 25: Approval gate: risky tools pause the run until the user approves in UI
+- [ ] Day 26: Prompt-injection defenses: untrusted-content wrapping, tool-output size caps, injection test cases from Juice Shop pages (wrapping and size caps done; trying it on the real model needs an API key)
+- [x] Day 27: Tool: auth/injection checks on Juice Shop login (lab only), through the `send` tool with approval
 - [ ] Day 28: Review + buffer
 
 ## Week 5 (Jan 17–23): Findings, reports, evaluation
-- [ ] Day 29: Findings model: title, severity, evidence, affected endpoint, reproduction steps
-- [ ] Day 30: Agent records findings via a tool; dedupe logic
-- [ ] Day 31: Findings UI + severity filters
-- [ ] Day 32: Report export (Markdown + PDF)
+- [x] Day 29: Findings model: title, severity, evidence, affected endpoint, reproduction steps
+- [x] Day 30: Agent records findings via a tool; dedupe logic
+- [x] Day 31: Findings UI, worst first (no filters yet)
+- [x] Day 32: Report export (Markdown; PDF through any Markdown viewer)
 - [ ] Day 33: Eval harness: score the agent against known Juice Shop challenges
 - [ ] Day 34: Eval results table in README (real numbers)
 - [ ] Day 35: Review + buffer
 
 ## Week 6 (Jan 24–30): Ship it
-- [ ] Day 36: Self-audit: Semgrep, Bandit, npm audit, ZAP baseline scan against SentinelAI itself; fix findings
-- [ ] Day 37: Nonce-based CSP, persistent rate limiter, close remaining trade-offs from README
+- [x] Day 36: Self-audit: Semgrep, Bandit, npm audit, ZAP baseline scan against SentinelAI itself; fix findings
+- [ ] Day 37: Nonce-based CSP, persistent rate limiter, close remaining trade-offs from README (CSP done)
 - [ ] Day 38: README glow-up: demo GIF, architecture diagram, badges, quickstart under 2 minutes
 - [ ] Day 39: Docs: SECURITY.md, CONTRIBUTING.md, issue templates, license
 - [ ] Day 40: Release v1.0.0: tag, changelog, GitHub release

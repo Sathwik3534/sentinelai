@@ -1,15 +1,33 @@
 name: sentinelai
 
 services:
+  # Updates the database, then exits. The backend starts only if this succeeded.
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment:  # no env_file: this job doesn't need the app's secrets
+      SENTINEL_DATABASE_URL: sqlite:////app/data/sentinel.db
+    volumes:
+      - backend-data:/app/data
+    network_mode: none  # it only touches the database file
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
   backend:
     build: ./backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     env_file: .env
     environment:
       SENTINEL_DATABASE_URL: sqlite:////app/data/sentinel.db
       SENTINEL_COOKIE_SECURE: "false"  # local http only; set true behind HTTPS
     volumes:
       - backend-data:/app/data
-    networks: [app, lab]
+      - lab-socket:/run/lab:ro
+    networks: [app]  # not on the lab network: requests to the target go through the runner
     # Not published to the host: only the frontend proxy reaches it.
     read_only: true
     tmpfs: [/tmp]
@@ -20,6 +38,24 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  # Sends the agent's requests. It shares a network with the target only: no internet, no way to reach the backend,
+  # and no secrets to steal. The backend talks to it through a socket file on a shared volume.
+  runner:
+    build: ./backend
+    command: ["uvicorn", "app.runner:app", "--uds", "/run/lab/runner.sock"]
+    environment:
+      SENTINEL_LAB_TARGETS: '["juice-shop:3000"]'  # its own list, so a change in .env isn't enough
+    volumes:
+      - lab-socket:/run/lab
+    networks: [lab]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 100
 
   frontend:
     build: ./frontend
@@ -34,20 +70,33 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # Deliberately vulnerable target. The agent reaches it only over the internal `lab` network.
+  # Deliberately vulnerable target. The runner reaches it over the internal `lab` network.
   juice-shop:
-    image: bkimminich/juice-shop:latest
-    networks: [lab, juice_ui]  # juice_ui exists only so you can open it at localhost:3001
+    image: bkimminich/juice-shop:v20.5.0@sha256:c9fee339f833aafdcd7da115c9b99409f2766de5e2882f0267838efafbfedd09
+    networks: [lab]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Lets you open Juice Shop at 127.0.0.1:3001. A port can't be opened on a network without internet, so this passes
+  # the traffic on and Juice Shop itself stays cut off. Don't open it as localhost: browsers share cookies between
+  # ports, so it would be handed SentinelAI's login cookie.
+  juice-door:
+    image: alpine/socat:1.8.1.1@sha256:7f9a06753033f2b7de18edc2353f2c15153413d95a039163c6db270fc7a6c3b0
+    command: ["tcp-listen:3000,fork,reuseaddr", "tcp-connect:juice-shop:3000"]
+    networks: [lab, door]
     ports:
       - "127.0.0.1:3001:3000"  # loopback only, never exposed to your LAN
+    user: "65534:65534"
+    read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
 networks:
   app: {}
   lab:
-    internal: true  # no internet egress; future scanner containers join ONLY this network
-  juice_ui: {}
+    internal: true  # no route to the internet
+  door: {}
 
 volumes:
   backend-data: {}
+  lab-socket: {}

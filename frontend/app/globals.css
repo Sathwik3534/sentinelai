@@ -7,10 +7,28 @@
   --color-edge: #1f2a37;
   --color-signal: #34d399;
   --color-alert: #f87171;
+  --color-warn: #fbbf24;
 }
 
 html,
 body {
   background: var(--color-ink);
   color: #e5e7eb;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .btn {
+    @apply cursor-pointer rounded border border-edge px-4 py-2 text-sm hover:border-signal disabled:cursor-default disabled:opacity-50;
+  }
+  .btn-main {
+    @apply border-signal bg-signal font-semibold text-ink hover:brightness-110;
+  }
+  .field {
+    @apply mt-1 w-full rounded border border-edge bg-ink px-3 py-2 text-sm;
+  }
 }

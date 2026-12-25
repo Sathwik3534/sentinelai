@@ -7,6 +7,9 @@ export const metadata: Metadata = {
   description: "Agentic pentest assistant",
 };
 
+// Pages are built per request, because each one needs its own nonce (see proxy.ts).
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
