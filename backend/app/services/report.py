@@ -26,7 +26,7 @@ def write(engagement: Engagement, findings: list[Finding], broken_at: int | None
     parts = [
         f"# Security test of {engagement.target}",
         f"Engagement: {_line(engagement.name)}  \nWritten: {utcnow():%Y-%m-%d %H:%M} UTC  \nAudit log: {log}",
-        "Written by an AI agent. Check every finding yourself before you act on it.",
+        "Found by an automated agent. Check every finding yourself before you act on it.",
     ]
     if not findings:
         parts.append("No problems were proven. That doesn't mean there are none.")

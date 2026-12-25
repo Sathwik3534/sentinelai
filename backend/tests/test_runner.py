@@ -22,15 +22,17 @@ class Lab(http.server.BaseHTTPRequestHandler):
         if self.path == self.hangs_on:
             threading.Event().wait(2)
         if self.path == "/drip":
-            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n")
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n")
             for _ in range(30):
                 threading.Event().wait(0.1)
                 self.wfile.write(b"x")
+        if self.path == "/garbage":
+            return self.wfile.write(b"y" * 50_000 + b"\r\n\r\n")
         length = int(self.headers.get("Content-Length", 0))
         seen.append((self.command, self.path, self.headers["Host"], self.rfile.read(length)))
         status, headers, body = {
             "/moved": (302, {"Location": "http://example.com/"}, b""),
-            "/big": (200, {}, b"x" * 1_000_000),
+            "/big": (200, {f"X-{'n' * 5000}-{i}": "v" * 50_000 for i in range(80)}, b"x" * 1_000_000),
             "/ftp": (200, {"Content-Type": "text/html"}, b"files"),
         }.get(self.path, (200, {}, b"the same page for every unknown path"))
         self.send_response(status)
@@ -108,8 +110,14 @@ def test_redirects_are_reported_but_not_followed(lab):
 
 
 def test_huge_answers_are_cut_off(lab):
+    # All of it goes to the model, and every word costs money
     r = lab("/big")
     assert len(r["body"]) == runner.MAX_BODY and r["truncated"]
+    assert 1000 < len(str(r["headers"])) < 60_000
+
+
+def test_garbage_does_not_end_up_in_the_log(lab):
+    assert len(lab("/garbage")["error"]) < 500
 
 
 def test_a_page_shorter_than_promised_costs_no_time(lab, monkeypatch):

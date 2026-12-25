@@ -64,11 +64,11 @@ def _send(job: RequestJob) -> dict[str, Any]:
         headers["Authorization"] = f"Bearer {job.token}"
     # Connects to the address that was just checked. Looking the name up again could give a different one.
     connection = http.client.HTTPConnection(_address(job.target), int(job.target.rsplit(":", 1)[1]), timeout=TIMEOUT)
-    # The timeout above starts again with every byte that arrives. This one doesn't.
-    alarm = threading.Timer(TIMEOUT, lambda: connection.sock.shutdown(socket.SHUT_RDWR))
+    alarm = threading.Timer(TIMEOUT, lambda: line.shutdown(socket.SHUT_RDWR))
     try:
         connection.connect()
-        alarm.start()
+        line = connection.sock  # kept here, because the connection forgets it once the headers are in
+        alarm.start()  # the timeout above starts again with every byte that arrives, this one doesn't
         connection.request(job.method, path, job.body.encode() or None, headers)
         response = connection.getresponse()  # http.client never follows redirects
         body = response.read(MAX_BODY + 1)
@@ -76,7 +76,9 @@ def _send(job: RequestJob) -> dict[str, Any]:
             raise TimeoutError(f"no complete answer after {TIMEOUT} seconds")
         return {
             "status": response.status,
-            "headers": {name: ", ".join(response.headers.get_all(name, [])) for name in response.headers},
+            "headers": {
+                name[:100]: ", ".join(response.headers.get_all(name, []))[:1000] for name in list(response.headers)[:50]
+            },
             "body": body[:MAX_BODY].decode(errors="replace"),
             "truncated": len(body) > MAX_BODY,
         }
@@ -86,7 +88,8 @@ def _send(job: RequestJob) -> dict[str, Any]:
 
 
 def _refusal_or_error(e: Exception) -> dict[str, Any]:
-    return {"blocked": str(e)} if isinstance(e, OutOfScope) else {"error": f"The request failed: {e}"}
+    # Cut short, because the target can put anything into an error
+    return {"blocked": str(e)} if isinstance(e, OutOfScope) else {"error": f"The request failed: {str(e)[:300]}"}
 
 
 @app.get("/health")
