@@ -18,7 +18,11 @@ class Base(DeclarativeBase):
 def _make_engine(url: str) -> Engine:
     if url.startswith("sqlite:///") and ":memory:" not in url:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(url, connect_args={"check_same_thread": False} if url.startswith("sqlite") else {})
+    engine = create_engine(
+        url,
+        connect_args={"check_same_thread": False} if url.startswith("sqlite") else {},
+        hide_parameters=True,  # errors get logged, and the values include emails and password hashes
+    )
 
     if url.startswith("sqlite"):
 
