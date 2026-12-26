@@ -42,6 +42,7 @@ Sathwik supervises and learns. For every task:
 - `frontend/`: Next.js 16 (App Router), TypeScript strict, Tailwind 4. `/api/*` is proxied to the backend by `app/api/[...path]/route.ts`.
 - `docker-compose.yml`: migrate, backend, runner, frontend, juice-shop, juice-door. `lab` network is internal (no egress), and only the runner and the door share it with Juice Shop.
 - Agent: `app/services/agent.py` (loop, tools, limits), `app/runner.py` (sends requests, own container), `app/door.py` (opens Juice Shop in the browser, own container), `app/services/scope.py` (what may be sent), `app/services/demo.py` (script used without an API key).
+- Chat helper: `app/services/helper.py`. It explains, looks things up and suggests buttons. It has a read-only database connection, and it must never get a way to act or to answer a request of the agent.
 
 ## Commands
 

@@ -237,3 +237,26 @@ A review by hand found one more: after a sign-out, the old token went on working
 - A person says yes to what is on the screen. So that is what has to go out, not what the database says later.
 - "We always link to the safe address" protects nobody when the other side can choose the address too.
 - Text needs reviewing like code. Most wrong sentences weren't lies. They had been true once, or almost.
+
+## 2026-12-26 · A helper you can ask
+
+**What:** A chat beside the page. It explains the app, looks up what the agent did and prepares the next step as a button: create a test, start or stop the agent, open an engagement, download the report. Without an API key, a script with fixed answers takes its place.
+
+**Why:** Someone new sees words like "engagement" and "guard" and gets lost. And the moment that matters most, a yes or no to a request, is the one where people need an explanation.
+
+**The catch:** The helper reads what the agent and the target wrote. So a page can trick it, just like the agent. If it could click for people, that page could too. That's why it can look, but not touch:
+
+| How chat bots often work | How this one works |
+|---|---|
+| The bot does what you ask for, with your rights | It puts a button under its answer. You click, and the click goes out with your own login |
+| It also answers the agent for you, if you're in a hurry | It can't. There is no such button, and a test tries to add one |
+| "Our code only reads" | Its database connection is opened for reading only, so SQLite itself refuses every change |
+| Links and pictures in the answers | Plain text. A picture's address can carry your data to a stranger the moment it loads |
+| The price of an answer is added up afterwards | The highest possible price is set aside before asking. Ten questions at once can't go over $2 a day together |
+
+**Found while testing:** A screen reader skipped every name inside a button: "Stop the agent in", and then nothing. The findings had the same bug since the redesign. Blind people heard "critical", but not what was critical. All of them use one component for foreign words, so it was one fix.
+
+**Learned:**
+- A program that can be tricked and acts with someone else's rights is called a confused deputy. The cure isn't a smarter program, it's fewer rights.
+- Three things together leak data: something private, text from a stranger, and a way out. The helper needs the first two, so the third had to go.
+- What code can't stop has to be said out loud. The helper can still give bad advice, so the page says that below the chat.

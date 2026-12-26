@@ -2,7 +2,7 @@
 
 Version 2, 2026-12-26. What could go wrong, what stops it, how that is tested, and what is still open.
 
-Much of it is attacked automatically as well: the [red-team range](RED_TEAM.md) plays 52 attacks against the real code, most of them by an AI that obeys the attacker. How much the agent finds is measured in the [scorecard](SCORE.md).
+Much of it is attacked automatically as well: the [red-team range](RED_TEAM.md) plays 59 attacks against the real code, most of them by an AI that obeys the attacker. How much the agent finds is measured in the [scorecard](SCORE.md).
 
 ## What we protect, most important first
 
@@ -27,6 +27,7 @@ Much of it is attacked automatically as well: the [red-team range](RED_TEAM.md) 
 |---|---|---|
 | Browser | FastAPI, through Next.js | Name in the address bar, size, login, owner of the data, input, rate limits |
 | Model | Backend | Tool name, input, scope, approval, limits |
+| Chat helper | Person | It can only suggest one of five actions. Our code checks that it's possible right now and writes the label, and it happens after a click, with the person's own login |
 | Backend | Runner, over a socket file | Everything about the request once more, against the runner's own target list |
 | Runner | Target | The address it's about to connect to |
 | Runner | Backend | Size and time of its answers, in case it was taken over |
@@ -49,6 +50,8 @@ Tests are in `backend/tests/`. Those that end in `.mjs` are in the frontend, nex
 | A7 | The target stalls or floods the runner | Per request 10 seconds to connect, 10 for the answer and 20,000 bytes, headers cut off as well. After 40 seconds a path search starts no more requests. CPU and memory limits | `test_runner.py` | None known |
 | A8 | An answer from the target takes over the runner | No secrets, no internet, read-only, no way to the backend. Its answers are cut off after 100,000 bytes or 60 seconds, and have to have the right form | `test_lab.py`, range; by hand from inside the container | A hacked runner could lie about what the target said |
 | A9 | The agent makes up findings | It has to quote proof, and the backend only accepts a quote from the headers or the body of one answer that the target gave in this run. A problem that was called harmless once can be reported again | `test_agent.py`, range | A page may repeat what the agent sent it, a real quote can still prove nothing, and the agent can keep a problem to itself. People need to check |
+| A10 | A page talks the chat helper into acting, or into saying yes to the agent | It has no tool that changes anything, and its database connection can only read. It suggests buttons, and none of them answers a request of the agent. What it read is fenced off with a random tag | `test_helper.py`, range; by hand in the browser | It can give bad advice, and a person may follow it. The page says so below the chat |
+| A11 | The chat helper gives data away, or runs up the bill | It only sees the engagements of the person who asks, and no login tokens. Answers are plain text without links or pictures. Before it asks Claude, the highest possible price is set aside from $2 a day | `test_helper.py`, `test_model.py`, range | All users share the $2, so one can use them up. The sum is kept in memory, so a restart starts a new day. With an API key, the questions and what it looks up go to the Claude API |
 
 ### The app
 
