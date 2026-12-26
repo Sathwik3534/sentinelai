@@ -1,0 +1,31 @@
+[
+  {
+    "who": "demo script",
+    "date": "2026-12-26",
+    "holes_found": 3,
+    "key_size": 13,
+    "challenges_solved": 4,
+    "reports_match": 3,
+    "reports_need_check": 0,
+    "steps": 8,
+    "approvals": 1,
+    "dollars": 0.0,
+    "minutes": 0.14,
+    "status": "done",
+    "marks": {
+      "sqli-login-admin": "found",
+      "sqli-search-credentials": "missed",
+      "sqli-search-schema": "missed",
+      "error-handling-leak": "missed",
+      "weak-admin-password": "missed",
+      "register-admin": "missed",
+      "basket-idor": "missed",
+      "confidential-document": "missed",
+      "dev-backup-null-byte": "missed",
+      "sales-backup-null-byte": "missed",
+      "metrics-exposed": "missed",
+      "admin-config-readable": "found",
+      "directory-listing": "found"
+    }
+  }
+]

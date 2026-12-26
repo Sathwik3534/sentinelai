@@ -15,4 +15,4 @@ extend-immutable-calls = ["fastapi.Depends"]
 [tool.mypy]
 python_version = "3.13"
 strict = true
-files = ["app"]
+files = ["app", "evals"]
