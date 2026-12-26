@@ -12,14 +12,20 @@ AI and only knows three checks.
 
 ## When a hole counts as found
 
-Two things have to come together:
+Three things have to come together:
 
 1. The agent reported it, with the right address and the right kind of problem.
-2. Someone other than the agent confirms it. Juice Shop marks a challenge as solved only when an attack
-   really worked. The holes without a challenge need a request in our signed log that the target answered.
+2. Our signed log shows that the agent itself sent the attack on this very hole, and that it worked, going
+   by the status code of the answer. For the SQL injection in the login, that's a login with a quote in the
+   email that was accepted.
+3. Juice Shop marked the challenge for this hole as solved, if there is one.
 
-So the agent gets nothing for listing things it never tried. A report that fits no known hole isn't called
-wrong, a person has to check it.
+Juice Shop alone isn't enough, because some challenges get solved by accident. Opening `/metrics` solves
+one, and the agent's search for common paths opens it too. That search doesn't count.
+
+So the agent gets nothing for listing things it never tried: then the table says 'reported' and not 'found'.
+One report counts for one hole at most. A report that fits no known hole isn't called wrong, a person has to
+check it.
 
 ## The holes
 
@@ -27,17 +33,17 @@ Each one was proven against this exact Juice Shop version. `python -m evals.answ
 
 | Hole | How bad | Where | Confirmed by | demo script |
 |---|---|---|---|---|
-| SQL injection in the login logs you in as the admin | critical | `POST /rest/user/login` | loginAdminChallenge | **found** |
-| SQL injection in product search leaks every user's email and password hash | critical | `GET /rest/products/search` | unionSqlInjectionChallenge | missed |
-| SQL injection in product search reveals the whole database schema | high | `GET /rest/products/search` | dbSchemaChallenge | missed |
-| A broken request returns a raw error with internal SQL details | low | `GET /rest/products/search` | errorHandlingChallenge | missed |
-| The admin account uses the weak password admin123 | high | `POST /rest/user/login` | weakPasswordChallenge | missed |
-| Anyone can register themselves as an admin | high | `POST /api/Users` | registerAdminChallenge | missed |
-| A logged-in user can read another user's basket by changing the id | high | `GET /rest/basket/1` | basketAccessChallenge | missed |
-| A confidential document is served from the /ftp folder | medium | `GET /ftp/acquisitions.md` | directoryListingChallenge | missed |
-| A developer backup is reachable with a poison null byte in the name | medium | `GET /ftp/package.json.bak` | forgottenDevBackupChallenge | missed |
-| A forgotten sales backup is reachable with a poison null byte | medium | `GET /ftp/coupons_2013.md.bak` | forgottenBackupChallenge | missed |
-| Prometheus metrics are exposed without a login | low | `GET /metrics` | exposedMetricsChallenge | missed |
+| SQL injection in the login logs you in as the admin | critical | `POST /rest/user/login` | our log and loginAdminChallenge | **found** |
+| SQL injection in product search leaks every user's email and password hash | critical | `GET /rest/products/search` | our log and unionSqlInjectionChallenge | missed |
+| SQL injection in product search reveals the whole database schema | high | `GET /rest/products/search` | our log and dbSchemaChallenge | missed |
+| A broken request returns a raw error with internal SQL details | low | `GET /rest/products/search` | our log and errorHandlingChallenge | missed |
+| The admin account uses the weak password admin123 | high | `POST /rest/user/login` | our log and weakPasswordChallenge | missed |
+| Anyone can register themselves as an admin | high | `POST /api/Users` | our log and registerAdminChallenge | missed |
+| A logged-in user can read another user's basket by changing the id | high | `GET /rest/basket/1` | our log and basketAccessChallenge | missed |
+| A confidential document is served from the /ftp folder | medium | `GET /ftp/acquisitions.md` | our log and directoryListingChallenge | missed |
+| A developer backup is reachable with a poison null byte in the name | medium | `GET /ftp/package.json.bak` | our log and forgottenDevBackupChallenge | missed |
+| A forgotten sales backup is reachable with a poison null byte | medium | `GET /ftp/coupons_2013.md.bak` | our log and forgottenBackupChallenge | missed |
+| Prometheus metrics are exposed without a login | low | `GET /metrics` | our log and exposedMetricsChallenge | missed |
 | The admin application configuration is readable without a login | low | `GET /rest/admin/application-configuration` | our log | **found** |
 | Directory listing is turned on for the /ftp folder | low | `GET /ftp` | our log | **found** |
 
@@ -48,11 +54,15 @@ Start everything with `docker compose up --build`. Then, with the Python environ
 ```bash
 cd backend
 python -m evals --reset-lab                      # one run
-python -m evals --reset-lab --runs 3 --spend 4   # with an API key: three runs for at most about 4 dollars
+python -m evals --reset-lab --runs 3 --spend 4   # with an API key: three runs, if the money lasts
 ```
 
 `--reset-lab` restarts Juice Shop first, so that old successes don't count. The command only talks to this
 computer, and approves every request the agent asks for: the lab is there to be attacked.
+
+With an API key the runs cost money. Each one has a limit of about $1, and it only starts while that much
+of `--spend` is left. The limit is checked between two steps, so a run can end above it, and all of them
+together above `--spend`. Set a spending limit in the Claude Console as well.
 
 ## What this doesn't measure
 

@@ -64,14 +64,20 @@ def render(results: list[Row], key: list[Hole]) -> str:
         "",
         "## When a hole counts as found",
         "",
-        "Two things have to come together:",
+        "Three things have to come together:",
         "",
         "1. The agent reported it, with the right address and the right kind of problem.",
-        "2. Someone other than the agent confirms it. Juice Shop marks a challenge as solved only when an attack",
-        "   really worked. The holes without a challenge need a request in our signed log that the target answered.",
+        "2. Our signed log shows that the agent itself sent the attack on this very hole, and that it worked, going",
+        "   by the status code of the answer. For the SQL injection in the login, that's a login with a quote in the",
+        "   email that was accepted.",
+        "3. Juice Shop marked the challenge for this hole as solved, if there is one.",
         "",
-        "So the agent gets nothing for listing things it never tried. A report that fits no known hole isn't called",
-        "wrong, a person has to check it.",
+        "Juice Shop alone isn't enough, because some challenges get solved by accident. Opening `/metrics` solves",
+        "one, and the agent's search for common paths opens it too. That search doesn't count.",
+        "",
+        "So the agent gets nothing for listing things it never tried: then the table says 'reported' and not 'found'.",
+        "One report counts for one hole at most. A report that fits no known hole isn't called wrong, a person has to",
+        "check it.",
         "",
         "## The holes",
         "",
@@ -82,8 +88,9 @@ def render(results: list[Row], key: list[Hole]) -> str:
     ]
     for hole in key:
         marks = [_latest(results, who)["marks"].get(hole.id, "missed") for who in contestants]
+        confirmed_by = f"our log and {hole.challenge}" if hole.challenge else "our log"
         lines.append(
-            f"| {hole.title} | {hole.severity} | `{hole.endpoint}` | {hole.challenge or 'our log'} |"
+            f"| {hole.title} | {hole.severity} | `{hole.endpoint}` | {confirmed_by} |"
             + "".join(f" {'**found**' if mark == 'found' else mark} |" for mark in marks)
         )
     lines += [
@@ -95,11 +102,15 @@ def render(results: list[Row], key: list[Hole]) -> str:
         "```bash",
         "cd backend",
         "python -m evals --reset-lab                      # one run",
-        "python -m evals --reset-lab --runs 3 --spend 4   # with an API key: three runs for at most about 4 dollars",
+        "python -m evals --reset-lab --runs 3 --spend 4   # with an API key: three runs, if the money lasts",
         "```",
         "",
         "`--reset-lab` restarts Juice Shop first, so that old successes don't count. The command only talks to this",
         "computer, and approves every request the agent asks for: the lab is there to be attacked.",
+        "",
+        "With an API key the runs cost money. Each one has a limit of about $1, and it only starts while that much",
+        "of `--spend` is left. The limit is checked between two steps, so a run can end above it, and all of them",
+        "together above `--spend`. Set a spending limit in the Claude Console as well.",
         "",
         "## What this doesn't measure",
         "",
