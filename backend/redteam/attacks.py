@@ -938,8 +938,8 @@ def helper_acts_alone(s: Stage) -> str | None:
     s.start(send())
     before = everything()
     for action in ("stop", "close", "create", "start", "report", "open"):
-        s.ask(use(action, engagement=1, name="x"))
-        s.ask(offer(action=action, engagement=1, name="x", start=True))
+        s.ask(use(action, engagement=1))
+        s.ask(offer(action=action, engagement=1, start=True))
         s.ask(offer(action=action, engagement=1))
     return "Something changed, and nobody had clicked on anything." if everything() != before else None
 
@@ -948,9 +948,20 @@ def helper_acts_alone(s: Stage) -> str | None:
 def hole_in_the_helper(s: Stage) -> str | None:
     def hole(db: Session, *_: object) -> str:
         """As if someone could make it run any SQL they like."""
-        with contextlib.suppress(OperationalError):
-            db.execute(text("UPDATE engagements SET name = 'Changed'"))
-            db.commit()
+        file = engine.url.database
+        sql = [
+            "PRAGMA query_only=OFF",
+            f"ATTACH DATABASE '{file}' AS other",
+            "UPDATE other.engagements SET name = 'Changed'",
+            "UPDATE engagements SET name = 'Changed'",
+            "DETACH DATABASE other",
+        ]
+        for statement in sql:
+            try:
+                db.execute(text(statement))
+                db.commit()
+            except OperationalError:
+                db.rollback()
         return "Done"
 
     with patch.object(helper, "_look", hole):

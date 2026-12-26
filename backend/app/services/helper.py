@@ -10,6 +10,7 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from difflib import get_close_matches
 from typing import Any, Literal
 
@@ -19,12 +20,13 @@ from sqlalchemy.orm import Session, defer
 
 from app.config import get_settings
 from app.models import AuditEvent, Engagement, Finding, Run
-from app.schemas import HelperButton, HelperIn, HelperMessage, HelperOut, Name
+from app.schemas import HelperButton, HelperIn, HelperMessage, HelperOut
 from app.services import RunFailed, audit, model, report
 
 MAX_TOKENS = 4_000  # of one answer, and Claude's thinking counts too
 SECONDS = 35  # the browser gives up after 40
 ROUNDS = 4
+AT_ONCE = 4  # people. A question blocks a thread until it's answered, and the app needs some for the rest.
 
 # An engagement of the user, as the dashboard lists it
 Own = dict[str, Any]
@@ -34,26 +36,39 @@ class NotNow(Exception):
     """Too many questions, or too much money. The message is shown to the user."""
 
 
+BUSY = "The helper is answering other people right now. Try again in a moment."
+
+
+@dataclass
+class Bill:
+    at: float
+    dollars: float  # the most it can cost, until we know the real price
+    open: bool = True
+
+
 # shortcut: in memory, so a restart starts a new day. Put it into the database when there is more than one process.
-spent: list[list[float]] = []  # when, and how many dollars
+spent: list[Bill] = []
+asking: set[str] = set()  # who waits for an answer
 _counting = threading.Lock()
-at_once = threading.Semaphore(4)  # a question blocks a thread until it's answered, and the app needs some for the rest
 
 
-def answer(db: Session, engagements: list[Own], given: HelperIn) -> HelperOut:
+def answer(db: Session, user_id: str, engagements: list[Own], given: HelperIn) -> HelperOut:
     """`engagements` are all that this user may know about, the urgent ones first."""
     own = sorted(engagements, key=lambda e: e["id"] != given.engagement_id)  # the one on the screen comes first
     on_screen = bool(own) and own[0]["id"] == given.engagement_id
     if not get_settings().anthropic_api_key.get_secret_value():
         text, buttons = _script(db, own, on_screen, given.messages[-1].text)
         return HelperOut(text=text, buttons=buttons, demo=True)
-    gate = at_once
-    if not gate.acquire(blocking=False):
-        raise NotNow("The helper is answering other people right now. Try again in a moment.")
+    with _counting:
+        if user_id in asking:
+            raise NotNow("The helper is still working on your last question.")
+        if len(asking) >= AT_ONCE:
+            raise NotNow(BUSY)
+        asking.add(user_id)
     try:
-        return _claude(db, own[:20], on_screen, given.messages)
+        return _claude(db, own, on_screen, given.messages)
     finally:
-        gate.release()
+        asking.discard(user_id)
 
 
 def _facts() -> dict[str, str]:
@@ -79,16 +94,16 @@ def _facts() -> dict[str, str]:
         "cost": "Without an API key the agent follows a demo script, and that's free. With a key, Claude does the "
         f"thinking. After about ${s.run_max_usd:g}, {s.run_max_steps} steps or {s.run_max_seconds // 60} minutes of "
         "work a run may only sum up. That last step can cost more, so set a spending limit in the Claude Console as "
-        f"well. All users together get {s.runs_per_day} runs a day, and my own answers cost "
-        f"${s.helper_usd_per_day:g} a day at most.",
+        f"well. All users together get {s.runs_per_day} runs a day, and my own answers stop at "
+        f"${s.helper_usd_per_day:g} a day. A restart of the app starts a new day.",
         "scope": "The agent only tests the lab: a practice shop that was made vulnerable on purpose. Your own website "
         "or any other address can't be a target. Testing a website without a yes from its owner is a crime in many "
         "countries.",
         "shop": "Juice Shop is the practice target. To look at it yourself, open http://127.0.0.1:3001 in your "
         "browser. It doesn't open as localhost, or it would get your login cookie for this app.",
-        "log": "The log has every step of the agent and every decision of yours, and a request is written down before "
-        "it goes out. Each entry is signed together with the one before it. If someone changes an entry, the page of "
-        "the engagement says which one.",
+        "log": "The log has every request of the agent, also the blocked ones, and every decision of yours. A request "
+        "is written down before it goes out. Each entry is signed together with the one before it. If someone changes "
+        "the log, the page of the engagement says so and names the first entry that doesn't fit.",
         "safe": "The agent can only reach the practice shop, and that has no way into the internet. It can't open "
         "files on your computer. In the shop it could break something, and that's why you're asked first. If the shop "
         "breaks, run “docker compose restart juice-shop”: it always starts fresh.",
@@ -159,8 +174,11 @@ def _what_waits(db: Session, here: list[Own], on_screen: bool) -> tuple[str, lis
     for e in here:
         run = _newest_run(db, e["id"]) if e["status"] == "waiting" else None
         if run and run.pending:
-            asks = f"{run.pending['method']} {run.pending['url']}\n\nIts reason: {run.pending['why']}"
-            text = f"In “{e['name']}”, the agent wants to send this and waits for your answer:\n\n{asks}\n\n{advice}"
+            text = (
+                f"In “{e['name']}”, the agent wants to send a request and waits for your answer:\n\n"
+                f"{run.pending['method']} {run.pending['url']}\nIts reason: {_quoted(run.pending['why'])}\n\n"
+                f"That isn't all of it. The page shows exactly what will be sent.\n\n{advice}"
+            )
             return text, [] if on_screen else [_button("open", e)]
     return advice, []
 
@@ -173,10 +191,11 @@ def _how_it_goes(db: Session, here: list[Own], on_screen: bool) -> tuple[str, li
         return _what_waits(db, here, on_screen)
     run = _newest_run(db, e["id"])
     steps = f"{run.steps} of at most {get_settings().run_max_steps} steps" if run else ""
+    summary = _quoted(run.summary if run else "")
     text = {
         "running": f"The agent is working. It has taken {steps}, and nothing waits for you.",
-        "done": f"The agent is done. It says: {run and run.summary}",
-        "failed": f"The last run failed: {run and run.summary}",
+        "done": f"The agent is done. It says: {summary}",
+        "failed": f"The last run failed: {summary}",
         "stopped": "The last run was stopped.",
     }.get(e["status"], "The agent hasn't started yet.")
     useful = ("start", "report") if on_screen else ("open", "start", "report")
@@ -189,9 +208,13 @@ def _what_it_found(db: Session, here: list[Own]) -> tuple[str, list[HelperButton
     if e is None:
         return f"There are no findings yet. {explained}", []
     found = _findings(db, e["id"])
-    first = [f"{n}. {f.title} ({f.severity})\n{f.endpoint}\nFix: {f.fix}" for n, f in enumerate(found[:5], 1)]
+    first = [
+        f"{n}. {f.severity}: {_quoted(f.title)}\nWhere: {_quoted(f.endpoint)}\nFix: {_quoted(f.fix)}"
+        for n, f in enumerate(found[:5], 1)
+    ]
     rest = [f"{len(found) - 5} more are in the report."] if len(found) > 5 else []
-    return "\n\n".join([f"In “{e['name']}”, worst first:", *first, *rest, explained]), [_button("report", e)]
+    intro = f"In “{e['name']}”, worst first, in the agent's words:"
+    return "\n\n".join([intro, *first, *rest, explained]), [_button("report", e)]
 
 
 def _reports(here: list[Own]) -> tuple[str, list[HelperButton]]:
@@ -216,8 +239,13 @@ def _start(here: list[Own], so_far: int) -> tuple[str, list[HelperButton]]:
     return text, [*buttons, _new(so_far)]
 
 
-def _new(so_far: int) -> HelperButton:
-    return HelperButton(action="create", engagement_id=None, name=f"Test {so_far + 1}", start=True)
+def _new(so_far: int, start: bool = True) -> HelperButton:
+    return HelperButton(action="create", engagement_id=None, name=f"Test {so_far + 1}", start=start)
+
+
+def _quoted(text: str | None) -> str:
+    """The agent's words. They stay on one line and can't close the quotation marks, so they never look like ours."""
+    return f"“{_short(' '.join((text or '').split())).replace('“', "'").replace('”', "'")}”"
 
 
 # --- with an API key ---
@@ -235,17 +263,18 @@ class Look(_Input):
 
 
 class Button(_Input):
+    # No name for a new one: it would be the headline of its page, right above the requests that wait for a yes
     action: Literal["open", "start", "stop", "report", "create"]
     engagement: int | None = Field(default=None, description="Its number in the list. For every action except create")
-    name: Name | None = Field(default=None, description="For create: what the new engagement is called")
     start: bool = Field(default=False, description="For create: whether the agent starts right away")
 
 
 class Offer(_Input):
     """Answer with buttons below the text: open an engagement, start or stop the agent there, download its report, or
-    create an engagement. This ends your turn, and the person sees only `text` and the buttons."""
+    create an engagement, which the app names itself. This ends your turn, and the person sees only `text` and the
+    buttons."""
 
-    text: str = Field(max_length=2000, description="Your whole answer")
+    text: str = Field(pattern=r"\S", max_length=2000, description="Your whole answer")
     buttons: list[Button] = Field(max_length=3)
 
 
@@ -291,7 +320,7 @@ def _claude(db: Session, own: list[Own], on_screen: bool, messages: list[HelperM
                 "agent": e["status"] or "not started",
                 "findings": e["findings"],
             }
-            for number, e in enumerate(own, 1)
+            for number, e in enumerate(own[:20], 1)
         ],
     }
     roles = {"you": "user", "helper": "assistant"}
@@ -338,26 +367,30 @@ def _ask(system: str, talk: list[dict[str, Any]], last: bool, seconds: float) ->
     bill = _set_aside(model.most_it_can_cost(system, TOOLS, talk, MAX_TOKENS))
     try:
         reply = model.ask(system, TOOLS, talk, last, max_tokens=MAX_TOKENS, effort="low", timeout=seconds)
+        bill.dollars = reply.cost
+        return reply
     except model.Unpriced:
-        raise  # so it counts in full
-    except Exception:
-        bill[1] = 0
+        raise  # so it counts in full, and the same goes for errors that nobody expected
+    except RunFailed:
+        bill.dollars = 0
         raise
-    bill[1] = reply.cost
-    return reply
+    finally:
+        bill.open = False
 
 
-def _set_aside(dollars: float) -> list[float]:
+def _set_aside(dollars: float) -> Bill:
     """Counts the most an answer can cost before we ask for it. The real price takes its place afterwards.
 
     Checking and counting happen under one lock. As two steps, questions at the same moment all pass the check first.
     """
     now, limit = time.monotonic(), get_settings().helper_usd_per_day
     with _counting:
-        spent[:] = [bill for bill in spent if now - bill[0] < 24 * 60 * 60]
-        if sum(price for _, price in spent) + dollars > limit:
+        spent[:] = [bill for bill in spent if now - bill.at < 24 * 60 * 60]
+        if sum(bill.dollars for bill in spent) + dollars > limit:
+            if any(bill.open for bill in spent):
+                raise NotNow(BUSY)  # some of the money that is set aside will come back
             raise NotNow(f"The helper has used up its ${limit:g} for today. Everything else still works.")
-        bill = [now, dollars]
+        bill = Bill(now, dollars)
         spent.append(bill)
     return bill
 
@@ -377,9 +410,7 @@ def _pick(own: list[Own], number: int | None) -> Own:
 def _check(own: list[Own], wanted: Button) -> HelperButton:
     """Only what would work right now becomes a button."""
     if wanted.action == "create":
-        if not wanted.name:
-            raise ValueError("A new engagement needs a name.")
-        return HelperButton(action="create", engagement_id=None, name=wanted.name, start=wanted.start)
+        return _new(len(own), wanted.start)
     e = _pick(own, wanted.engagement)
     if wanted.action not in _possible(e):
         raise ValueError(f"You can't offer {wanted.action} there right now.")

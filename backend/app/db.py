@@ -1,3 +1,4 @@
+import sqlite3
 from collections.abc import Generator
 from pathlib import Path
 
@@ -17,7 +18,10 @@ class Base(DeclarativeBase):
 
 def _make_engine(url: str, read_only: bool = False) -> Engine:
     if url.startswith("sqlite:///") and ":memory:" not in url:
-        Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
+        path = Path(url.removeprefix("sqlite:///"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if read_only:
+            url = f"sqlite:///{path.resolve().as_uri()}?mode=ro&uri=true"
     engine = create_engine(
         url,
         # SQLite lets one writer in at a time. The others wait up to 30 seconds for their turn.
@@ -28,12 +32,13 @@ def _make_engine(url: str, read_only: bool = False) -> Engine:
     if url.startswith("sqlite"):
 
         @event.listens_for(engine, "connect")
-        def _sqlite_pragmas(dbapi_conn: DBAPIConnection, _: object) -> None:  # enforce FKs, better concurrency
+        def _sqlite_pragmas(dbapi_conn: DBAPIConnection, _: object) -> None:
+            if read_only:  # else SQL could open the same file once more, and that time for writing
+                dbapi_conn.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)
+                return
             cur = dbapi_conn.cursor()
             cur.execute("PRAGMA foreign_keys=ON")
-            cur.execute("PRAGMA journal_mode=WAL")
-            if read_only:
-                cur.execute("PRAGMA query_only=ON")
+            cur.execute("PRAGMA journal_mode=WAL")  # reading and writing at the same time
             cur.close()
 
     return engine
@@ -41,7 +46,7 @@ def _make_engine(url: str, read_only: bool = False) -> Engine:
 
 engine = _make_engine(DatabaseSettings().database_url)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
-# For the chat helper. It has connections of its own, on which SQLite refuses every change.
+# For the chat helper. It has connections of its own, on which SQLite refuses every change, whatever the SQL says.
 read_only_engine = _make_engine(DatabaseSettings().database_url, read_only=True)
 
 

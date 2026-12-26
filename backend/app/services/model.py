@@ -7,6 +7,7 @@ from functools import lru_cache
 from typing import Any, Literal
 
 import anthropic
+import httpx2
 from anthropic.types.beta import BetaMessage
 from pydantic import ValidationError
 
@@ -28,6 +29,10 @@ class Busy(RunFailed):
 
 class Unpriced(RunFailed):
     """Claude may have answered. That costs money, but nobody can say how much."""
+
+
+class Lost(Busy, Unpriced):
+    """The connection broke after the question had left."""
 
 
 @dataclass
@@ -115,10 +120,12 @@ def ask(
     except anthropic.APIStatusError as e:
         problem = Busy if e.status_code >= 500 else RunFailed
         raise problem(f"The Claude API returned an error: {e.message}") from None
-    except anthropic.APITimeoutError:
-        raise Unpriced("Claude took too long to answer.") from None
-    except anthropic.APIConnectionError:
-        raise Busy("Couldn't reach the Claude API.") from None
+    except anthropic.APIConnectionError as e:
+        if isinstance(e.__cause__, httpx2.ConnectError | httpx2.ConnectTimeout):
+            raise Busy("Couldn't reach the Claude API.") from None  # nothing was sent, so it's free
+        if isinstance(e, anthropic.APITimeoutError):
+            raise Unpriced("Claude took too long to answer.") from None
+        raise Lost("The connection to the Claude API broke. Try again.") from None
     try:
         message = response.parse()
         # The warnings would quote what the model wrote, and Python prints them next to our log lines

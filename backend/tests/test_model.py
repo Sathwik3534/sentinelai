@@ -109,15 +109,29 @@ def test_a_question_never_costs_more_than_we_say(api):
     assert cost <= at_most < 1.2 * cost
 
 
-def test_a_lost_answer_may_have_cost_something(monkeypatch):
-    def too_slow(request):
-        raise httpx2.ReadTimeout("", request=request)
+@pytest.mark.parametrize(
+    ("trouble", "message", "may_have_cost_something", "worth_another_try"),
+    [
+        (httpx2.ConnectError, "reach", False, True),
+        (httpx2.ConnectTimeout, "reach", False, True),
+        (httpx2.ReadError, "broke", True, True),
+        (httpx2.RemoteProtocolError, "broke", True, True),
+        (httpx2.ReadTimeout, "too long", True, False),
+    ],
+)
+def test_a_lost_answer_may_have_cost_something(
+    monkeypatch, trouble, message, may_have_cost_something, worth_another_try
+):
+    def lose(request):
+        raise trouble("", request=request)
 
-    http = httpx2.Client(transport=httpx2.MockTransport(too_slow))
+    http = httpx2.Client(transport=httpx2.MockTransport(lose))
     client = anthropic.Anthropic(api_key="sk-test", http_client=http, max_retries=0)
     monkeypatch.setattr(model, "_client", lambda: client)
-    with pytest.raises(model.Unpriced, match="too long"):
+    with pytest.raises(RunFailed, match=message) as e:
         model.ask(agent.SYSTEM, agent.TOOLS, QUESTION, last=False)
+    assert isinstance(e.value, model.Unpriced) == may_have_cost_something
+    assert isinstance(e.value, model.Busy) == worth_another_try
 
 
 def test_what_the_model_wrote_stays_out_of_the_server_log(api, recwarn):
