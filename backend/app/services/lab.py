@@ -83,5 +83,6 @@ def find_paths(target: str, before_each: Callable[[], None]) -> dict[str, Any]:
         page = get(path)
         status, body = page.get("status", 404), page.get("body")
         if status != 404 and (status, body) != (unknown["status"], unknown.get("body")):
-            found.append({"path": path, "status": status, "type": page.get("headers", {}).get("Content-Type", "")})
+            kind = page.get("headers", {}).get("Content-Type", "")[:100]
+            found.append({"path": path, "status": status, "type": kind})
     return {"found": found, "tried": tried}

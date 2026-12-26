@@ -1,3 +1,4 @@
+import json
 import time
 from types import SimpleNamespace
 
@@ -47,6 +48,13 @@ def test_a_path_search_finds_what_is_there(target):
     found = [{"path": "/ftp", "status": 200, "type": "text/html"}, {"path": "/uploads", "status": 403, "type": ""}]
     assert lab.find_paths("juice-shop:3000", lambda: None) == {"found": found, "tried": len(lab.COMMON_PATHS)}
     assert target.asked[1:] == lab.COMMON_PATHS
+
+
+def test_a_path_search_stays_short(target):
+    # Each answer may be 100,000 bytes. All 30 together would be far too much for the model, and it is billed for them.
+    huge = {"status": 200, "headers": {"Content-Type": "x" * 90_000}, "body": "files"}
+    target.pages = dict.fromkeys(lab.COMMON_PATHS, huge)
+    assert len(json.dumps(lab.find_paths("juice-shop:3000", lambda: None))) < 6000
 
 
 def test_a_path_search_ends_when_its_time_is_up(target, monkeypatch):
