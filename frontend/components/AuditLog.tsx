@@ -1,65 +1,106 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { chain } from "@/components/engagement/chain";
+import styles from "@/components/engagement/chain.module.css";
+import Quote from "@/components/Quote";
+import { ErrorBox } from "@/components/Shell";
+import { tell } from "@/lib/story";
 import type { Log, LogEntry } from "@/lib/types";
 
-function describe({ action, detail: d }: LogEntry): string {
-  switch (action) {
-    case "engagement created":
-      return `Engagement created for ${d.target}`;
-    case "run started":
-      return d.demo ? "Demo run started" : "Run started";
-    case "path search":
-      return "Tried common paths";
-    case "request":
-      return `Sent ${d.method} ${d.url}`;
-    case "answer":
-      if (d.status) return `The target answered ${d.status}`;
-      return "found" in d ? `Found ${d.found} paths` : `No answer: ${d.error ?? d.blocked}`;
-    case "approval needed":
-      return `Asked you to approve ${d.method} ${d.url}`;
-    case "approved":
-      return `You approved ${d.method} ${d.url}`;
-    case "declined":
-      return `You declined ${d.method} ${d.url}`;
-    case "blocked":
-      return `Blocked ${d.tool}: ${d.reason}`;
-    case "finding":
-      return `Reported: ${d.title}`;
-    default:
-      return action[0].toUpperCase() + action.slice(1);
-  }
+const NAMES = {
+  you: ["You", "text-you"],
+  agent: ["Agent", "text-agent"],
+  guard: ["Guard", "text-guard"],
+  target: ["Target", ""],
+};
+const SHOWN = 20;
+
+/** One entry as a sentence: who did it, what they did in our words, and what the agent or the target said in theirs. */
+export function Told({ entry }: { entry: LogEntry }) {
+  const { who, say, quote } = tell(entry);
+  return (
+    <>
+      <b className={NAMES[who][1]}>{NAMES[who][0]}</b> {say}{" "}
+      {quote && (
+        <span className="inline-block max-w-full">
+          <Quote>{quote}</Quote>
+        </span>
+      )}
+    </>
+  );
 }
 
-const COLORS: Record<string, string> = { blocked: "text-alert", "approval needed": "text-warn", finding: "text-signal" };
+/** `recorded` for the start page, where nothing is checked */
+export default function AuditLog({ log, recorded }: { log: Log; recorded?: boolean }) {
+  const [all, setAll] = useState(false);
+  const [seen] = useState(log.events.at(-1)?.seq ?? 0); // what comes later gets to show that it's new
+  const list = useRef<HTMLOListElement>(null);
+  const links = chain(log);
 
-export default function AuditLog({ log }: { log: Log }) {
+  function showAll() {
+    flushSync(() => setAll(true));
+    // The button is gone, so the keyboard goes on with the first entry that came in its place
+    list.current!.children[SHOWN].querySelector("summary")?.focus();
+  }
+
   return (
-    <section>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-semibold">Log</h2>
-        {log.broken_at === null ? (
-          <span className="text-sm text-signal">Unchanged since it was written</span>
-        ) : (
-          <span role="alert" className="text-sm text-alert">
-            Someone changed this log. Entry {log.broken_at} is the first that doesn&apos;t match.
-          </span>
-        )}
-      </div>
-      <ol reversed className="mt-3 divide-y divide-edge border-y border-edge text-sm">
-        {log.events.toReversed().map((e) => (
-          <li key={e.seq} className="py-2">
-            <details>
-              <summary className="flex cursor-pointer gap-3">
-                <time dateTime={e.at} className="shrink-0 text-gray-500">
-                  {new Date(e.at).toLocaleTimeString()}
-                </time>
-                <span className={`min-w-0 wrap-anywhere ${COLORS[e.action] ?? ""}`}>{describe(e)}</span>
-              </summary>
-              <pre className="mt-2 max-h-60 overflow-auto rounded border border-edge bg-ink p-3 text-xs wrap-anywhere whitespace-pre-wrap text-gray-400">
-                {`Entry ${e.seq}, ${new Date(e.at).toLocaleString()}\n${JSON.stringify(e.detail, null, 2)}`}
-              </pre>
-            </details>
+    <section className="@container">
+      <h2 className="text-2xl">Log</h2>
+      {log.broken_at === null ? (
+        <p className="mt-2 max-w-prose text-dim">
+          {recorded
+            ? "In the app, every entry is signed together with the one before it, so a change would break the chain. This is only a recording, so nothing is checked here."
+            : "The signatures are right, and the findings match the log. Each entry is signed together with the one before it, so a change would break the chain."}
+        </p>
+      ) : (
+        <ErrorBox
+          message={`Someone changed this log or what it describes. Entry ${log.broken_at} is the first one that doesn't match, so don't trust it or anything after it.`}
+        />
+      )}
+      <ol ref={list} className="mt-4">
+        {links.slice(0, all ? undefined : SHOWN).map(({ seq, torn, entry }) => (
+          <li
+            key={seq}
+            data-who={entry && tell(entry).who}
+            data-torn={torn || undefined}
+            data-new={(entry && seq > seen) || undefined}
+            className={styles.link}
+          >
+            {entry ? (
+              <details>
+                <summary className="flex gap-x-3 px-2 py-2.5 hover:bg-hull @max-md:flex-wrap">
+                  <span className="w-6 shrink-0 text-right text-dim tabular-nums @max-md:hidden">{seq}</span>
+                  <span className="min-w-0 flex-1 @max-md:basis-full">
+                    <Told entry={entry} />
+                  </span>
+                  {torn ? (
+                    <span className="shrink-0 text-guard">Not trustworthy</span>
+                  ) : (
+                    <time dateTime={entry.at} className="shrink-0 text-dim tabular-nums @max-md:hidden">
+                      {new Date(entry.at).toLocaleTimeString(undefined, { hourCycle: "h23" })}
+                    </time>
+                  )}
+                </summary>
+                <div className="px-2 pt-1 pb-4 @md:pl-11">
+                  <p className="mb-2 text-dim">
+                    Entry {seq}, {new Date(entry.at).toLocaleString()}
+                  </p>
+                  <Quote block>{JSON.stringify(entry.detail, null, 2)}</Quote>
+                </div>
+              </details>
+            ) : (
+              <p className="px-2 py-2.5 text-guard">Entry {seq} is missing</p>
+            )}
           </li>
         ))}
       </ol>
+      {!all && links.length > SHOWN && (
+        <button onClick={showAll} className="btn mt-4">
+          Show all {links.length} entries
+        </button>
+      )}
     </section>
   );
 }

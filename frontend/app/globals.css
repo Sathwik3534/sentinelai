@@ -1,34 +1,164 @@
 @import "tailwindcss";
 
 @theme {
-  --font-mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, monospace;
-  --color-ink: #0b0f14;
-  --color-panel: #111821;
-  --color-edge: #1f2a37;
-  --color-signal: #34d399;
-  --color-alert: #f87171;
-  --color-warn: #fbbf24;
+  --font-loud: var(--font-tektur), sans-serif; /* headlines and big numbers */
+  --font-sans: var(--font-chakra), sans-serif; /* everything the app says */
+  --font-mono: var(--font-martian), monospace; /* only words that came from the agent or the target, see Quote.tsx */
+
+  --color-void: #000;
+  --color-hull: #0a0d12;
+  --color-seam: #27313d;
+  --color-dim: #96a4b5;
+  --color-chrome: #eef3f8;
+
+  /* The three channels of a screen. A colour always says who acts. The target is plain chrome. */
+  --color-you: #b9ff2b;
+  --color-agent: #45b8ff;
+  --color-guard: #ff4562;
+
+  --color-heat: #ffb224; /* how bad a finding is */
 }
 
-html,
-body {
-  background: var(--color-ink);
-  color: #e5e7eb;
-}
-
-:focus-visible {
-  outline: 2px solid var(--color-signal);
-  outline-offset: 2px;
+@layer base {
+  html {
+    background: var(--color-void);
+    color: var(--color-chrome);
+    color-scheme: dark;
+    scrollbar-color: var(--color-seam) var(--color-void);
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-loud);
+    font-weight: 700;
+    text-wrap: balance;
+  }
+  ::selection {
+    background: var(--color-you);
+    color: var(--color-void);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-you);
+    outline-offset: 3px;
+  }
+  summary {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer components {
-  .btn {
-    @apply cursor-pointer rounded border border-edge px-4 py-2 text-sm hover:border-signal disabled:cursor-default disabled:opacity-50;
+  /* A metal plate with two cut corners. Browsers that can't cut corners yet get square ones. */
+  .plate {
+    border: 1px solid var(--color-seam);
+    background: var(--color-hull);
   }
-  .btn-main {
-    @apply border-signal bg-signal font-semibold text-ink hover:brightness-110;
+  @supports (corner-shape: bevel) {
+    .plate {
+      border-radius: 0 20px 0 20px;
+      corner-shape: bevel;
+    }
+    .btn {
+      border-radius: 0 10px 0 10px;
+      corner-shape: bevel;
+    }
+  }
+  .btn {
+    /* aria-disabled for a button that's off for a moment: `disabled` would throw away the keyboard focus */
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 border border-seam px-5 py-2.5 font-semibold transition-colors hover:border-chrome disabled:cursor-default disabled:opacity-45 disabled:hover:border-seam aria-disabled:pointer-events-none aria-disabled:opacity-45;
+  }
+  /* The next step we suggest. At most one on a screen. */
+  .btn-you {
+    @apply border-you bg-you text-void hover:border-chrome hover:bg-chrome disabled:hover:border-you disabled:hover:bg-you;
+  }
+  /* Stops or ends something */
+  .btn-guard {
+    @apply hover:border-guard hover:text-guard;
   }
   .field {
-    @apply mt-1 w-full rounded border border-edge bg-ink px-3 py-2 text-sm;
+    @apply mt-1.5 block w-full border border-seam bg-void px-3.5 py-2.5 text-chrome placeholder:text-dim/70 hover:border-dim focus:border-you focus:outline-none;
   }
+  .link {
+    @apply underline decoration-seam decoration-2 underline-offset-4 hover:decoration-you;
+  }
+  /* What a screen reader says around someone else's words, see Quote.tsx. Not a role: in the name of a button, browsers
+     leave out everything that has one. */
+  .quote::before { content: "" / "quote: "; }
+  .quote::after { content: "" / ", end of quote"; }
+}
+
+/* The way of a request, see Route.tsx */
+@layer components {
+  .route {
+    --at: 0;
+    --lamp: var(--color-chrome);
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    text-align: center;
+    transition: --at 0.6s steps(14);
+  }
+  .route::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 10%;
+    width: 80%;
+    height: 4px;
+    background: linear-gradient(90deg, var(--lamp) calc(var(--at) * 25%), var(--color-seam) 0);
+    mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 8px);
+  }
+  .route li {
+    position: relative;
+    display: grid;
+    line-height: 1.35;
+  }
+  .route li::before {
+    content: "";
+    justify-self: center;
+    width: 20px;
+    height: 20px;
+    margin-bottom: 10px;
+    border: 2px solid var(--color-seam);
+    background: var(--color-void);
+  }
+  .route[data-stop="guard"] { --at: 1; --lamp: var(--color-guard); }
+  .route[data-stop="you"] { --at: 2; --lamp: var(--color-you); }
+  .route[data-stop="runner"] { --at: 3; }
+  .route[data-stop="target"] { --at: 4; }
+  .route[data-stop="agent"] { --lamp: var(--color-agent); }
+  .route [aria-current]::before { border-color: var(--lamp); }
+  .route [aria-current] span:first-child { color: var(--lamp); }
+  /* The request itself. It jumps from lamp to lamp. */
+  .route[data-stop]::after {
+    content: "";
+    position: absolute;
+    top: 5px;
+    left: calc(10% + var(--at) * 20% - 5px);
+    width: 10px;
+    height: 10px;
+    background: var(--lamp);
+  }
+  .route[data-held]::after { animation: held 1.2s steps(2, jump-none) infinite; }
+  /* Windows contrast themes take our colours away */
+  @media (forced-colors: active) {
+    .route [aria-current]::before,
+    .route[data-stop]::after { background: Highlight; }
+  }
+}
+@property --at {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@keyframes held {
+  to { opacity: 0.25; }
 }

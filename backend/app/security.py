@@ -32,11 +32,12 @@ def needs_rehash(password_hash: str) -> bool:
     return _ph.check_needs_rehash(password_hash)
 
 
-def create_access_token(user_id: str) -> tuple[str, int]:
+def create_access_token(user_id: str, session_id: str) -> tuple[str, int]:
     s = get_settings()
     now = datetime.now(UTC)
     payload = {
         "sub": user_id,
+        "sid": session_id,  # the login it belongs to: signing out ends its tokens as well
         "iss": s.jwt_issuer,
         "aud": s.jwt_audience,
         "iat": now,
@@ -57,7 +58,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
         algorithms=[s.jwt_algorithm],
         audience=s.jwt_audience,
         issuer=s.jwt_issuer,
-        options={"require": ["exp", "iat", "sub", "aud", "iss", "typ"]},
+        options={"require": ["exp", "iat", "sub", "sid", "aud", "iss", "typ"]},
     )
     if claims.get("typ") != "access":
         raise jwt.InvalidTokenError("wrong token type")

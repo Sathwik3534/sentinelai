@@ -1,0 +1,84 @@
+/* The intercom of the control room. It stands beside the page if there is room for both, else it lies over it. */
+.panel {
+  --holes: repeating-linear-gradient(var(--color-seam) 0 5px, transparent 5px 14px);
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 15; /* above the bar of the engagement, below its error messages */
+  width: min(100%, 26rem);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0 0 0 9px;
+  border: 0;
+  border-left: 1px solid var(--color-seam);
+  background: var(--holes) left / 5px 100% no-repeat, var(--color-hull);
+  color: var(--color-chrome);
+}
+.panel[open] {
+  display: flex;
+  flex-direction: column;
+  transition: translate 0.18s steps(5);
+}
+@starting-style {
+  .panel[open] { translate: 100%; }
+}
+.panel::backdrop { background: rgb(0 0 0 / 0.7); }
+@media (width >= 80rem) {
+  html:has(.panel[open]:not(:modal)) { --dock: 26rem; }
+  html:has(.panel[open]:not(:modal)) body { padding-right: var(--dock); }
+}
+
+/* A loudspeaker made of small lamps. A wave runs through it while the helper is working. */
+.grille,
+.speaker {
+  --dots: 5px, transparent 5px 8px;
+  flex: none;
+  background: linear-gradient(90deg, var(--color-seam) 42%, var(--color-chrome) 50%, var(--color-seam) 58%) 100% / 300%;
+  mask:
+    repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 8px),
+    repeating-linear-gradient(#000 0 5px, transparent 5px 8px);
+  mask-composite: intersect;
+}
+.grille {
+  height: 29px;
+  margin-inline: 20px;
+}
+.grille[data-busy] { animation: wave 1.6s steps(32) infinite; }
+@keyframes wave {
+  to { background-position-x: 0; }
+}
+.speaker {
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  mask:
+    repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px),
+    repeating-linear-gradient(#000 0 3px, transparent 3px 5px);
+  mask-composite: intersect;
+}
+
+.tape {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 20px;
+}
+.tape:focus-visible { outline-offset: -2px; }
+.you {
+  align-self: end;
+  max-width: 88%;
+  border-right: 2px solid var(--color-you);
+  padding: 2px 14px 2px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* At a zoom of 400% there is no room for a chat that scrolls between two fixed parts. Then all of it scrolls. */
+@media (height < 32rem) {
+  .panel[open] { display: block; }
+  .tape { overflow: visible; }
+}

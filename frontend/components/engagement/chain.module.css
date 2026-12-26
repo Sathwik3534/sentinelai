@@ -1,0 +1,63 @@
+/* The log as a chain. Every entry is a link, and a narrow one ties it to the entry before it. The lamp says who. */
+.link {
+  --lamp: var(--color-chrome);
+  --steel: color-mix(in srgb, var(--color-dim) 62%, var(--color-void));
+  position: relative;
+  padding-left: 32px;
+}
+.link[data-who="you"] { --lamp: var(--color-you); }
+.link[data-who="agent"] { --lamp: var(--color-agent); }
+.link[data-who="guard"] { --lamp: var(--color-guard); }
+
+.link::before {
+  content: "";
+  position: absolute;
+  inset: 6px auto 6px 0;
+  width: 22px;
+  border: 2px solid var(--steel);
+  background: linear-gradient(var(--lamp), var(--lamp)) center 10px / 8px 8px no-repeat;
+}
+.link:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  bottom: -15px;
+  left: 9px;
+  width: 4px;
+  height: 30px;
+  background: var(--color-dim);
+}
+@supports (corner-shape: bevel) {
+  .link::before {
+    border-radius: 7px;
+    corner-shape: bevel;
+  }
+}
+
+/* Nothing holds from here on: the links stand open and apart, their lamps are out */
+.link[data-torn] {
+  --lamp: transparent;
+  --steel: var(--color-guard);
+}
+.link[data-torn]::before {
+  left: -4px;
+  clip-path: polygon(
+    0 0, 100% 0, 100% calc(50% - 6px), 50% calc(50% - 2px),
+    50% calc(50% + 4px), 100% calc(50% + 2px), 100% 100%, 0 100%
+  );
+}
+.link[data-torn]:nth-child(even)::before { left: 5px; scale: -1 1; }
+.link[data-torn]::after {
+  background: linear-gradient(var(--color-guard) 9px, transparent 0 21px, var(--color-guard) 0);
+}
+
+/* A new entry: its link locks into the one below */
+.link[data-new]::before { animation: drop 0.4s steps(4) backwards; }
+.link[data-new]::after { animation: lock 0.3s steps(3) 0.4s backwards; }
+@keyframes drop {
+  from { translate: 0 -12px; opacity: 0; }
+}
+@keyframes lock {
+  from { clip-path: inset(0 0 100%); }
+  to { clip-path: inset(0); }
+}

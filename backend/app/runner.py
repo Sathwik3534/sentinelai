@@ -5,10 +5,8 @@ It has its own list of lab targets and checks every request again, so a bug in t
 
 import http.client
 import ipaddress
-import secrets
 import socket
 import threading
-import time
 from typing import Any, Literal
 
 from fastapi import FastAPI
@@ -21,23 +19,12 @@ from app.services.scope import ContentType, OutOfScope, Token, path_in_scope
 LAB_NETWORKS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 MAX_BODY = 20_000
 TIMEOUT = 10  # seconds for one request
-SEARCH_TIME = 40  # seconds for all common paths together. The backend waits 60.
-
-COMMON_PATHS = """
-/.env /.git/HEAD /.well-known/security.txt /admin /api /api-docs /api/Products /api/Users /assets /backup /config
-/console /debug /encryptionkeys /ftp /graphql /health /login /logs /metrics /redirect /robots.txt /server-status
-/rest/admin/application-configuration /rest/admin/application-version /rest/products/search /snippets /support/logs
-/swagger.json /uploads
-""".split()
 
 app = FastAPI(docs_url=None, openapi_url=None, redoc_url=None)
 
 
-class Job(BaseModel):
+class RequestJob(BaseModel):
     target: str
-
-
-class RequestJob(Job):
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
     url: str
     body: str = Field(default="", max_length=10_000)
@@ -102,31 +89,4 @@ def request(job: RequestJob) -> dict[str, Any]:
     try:
         return _send(job)
     except (OutOfScope, OSError, http.client.HTTPException, ValueError) as e:
-        return _refusal_or_error(e)
-
-
-@app.post("/paths")
-def paths(job: Job) -> dict[str, Any]:
-    """Tries common paths. Many apps answer every unknown path with the same page, so that page doesn't count."""
-
-    def get(path: str) -> dict[str, Any]:
-        time.sleep(0.05)  # be gentle: this must not turn into a flood
-        return _send(RequestJob(target=job.target, method="GET", url=path))
-
-    try:
-        unknown = get(f"/{secrets.token_hex(8)}")
-        found, tried = [], 0
-        deadline = time.monotonic() + SEARCH_TIME
-        for path in COMMON_PATHS:
-            if time.monotonic() > deadline:
-                break
-            tried += 1
-            try:
-                page = get(path)
-            except (OSError, http.client.HTTPException):
-                continue  # one broken page says nothing about the others
-            if page["status"] != 404 and (page["status"], page["body"]) != (unknown["status"], unknown["body"]):
-                found.append({"path": path, "status": page["status"], "type": page["headers"].get("Content-Type", "")})
-        return {"found": found, "tried": tried}
-    except (OutOfScope, OSError, http.client.HTTPException) as e:
         return _refusal_or_error(e)

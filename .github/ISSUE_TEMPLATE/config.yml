@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/Sathwik3534/sentinelai/security/advisories/new
+    about: Only the owner can read it there.

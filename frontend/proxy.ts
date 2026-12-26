@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isOurs, underOurName } from "@/lib/name";
 
 /**
  * Tells the browser which scripts may run: only ours. Each page view gets a new random code (nonce), and the browser
  * runs an inline script only if it carries that code. A script that someone smuggles into the page doesn't have it.
  */
 export function proxy(req: NextRequest) {
+  const host = req.headers.get("host");
+  if (!isOurs(host)) return NextResponse.redirect(underOurName(req.nextUrl, host));
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV !== "production";
   const csp = [

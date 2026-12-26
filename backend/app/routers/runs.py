@@ -10,7 +10,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import Engagement, Finding, Run, User, utcnow
 from app.routers.engagements import own_engagement
-from app.schemas import DecisionIn, FindingOut, RunOut
+from app.schemas import DecisionIn, FindingOut, LimitsOut, RunOut
 from app.services import agent, audit, report
 
 router = APIRouter(prefix="/api", tags=["runs"])
@@ -24,6 +24,13 @@ def own_run(run_id: str, user: User = Depends(get_current_user), db: Session = D
     return run
 
 
+@router.get("/limits")
+def limits(_: User = Depends(get_current_user)) -> LimitsOut:
+    """So people know what a run can cost before they start one."""
+    s = get_settings()
+    return LimitsOut(demo=not s.anthropic_api_key.get_secret_value(), max_steps=s.run_max_steps, max_usd=s.run_max_usd)
+
+
 @router.post("/engagements/{engagement_id}/runs", response_model=RunOut, status_code=status.HTTP_201_CREATED)
 def start(engagement: Engagement = Depends(own_engagement), db: Session = Depends(get_db)) -> Run:
     settings = get_settings()
@@ -32,10 +39,8 @@ def start(engagement: Engagement = Depends(own_engagement), db: Session = Depend
     audit.record(db, engagement.id, engagement.owner_id, "run started", {"demo": demo})
     if db.scalar(select(Engagement.closed_at).where(Engagement.id == engagement.id)):
         raise HTTPException(status.HTTP_409_CONFLICT, "This engagement is closed")
-    of_this_user = select(func.count(Run.id)).join(Engagement, Run.engagement_id == Engagement.id)
-    today = of_this_user.where(
-        Engagement.owner_id == engagement.owner_id, Run.started_at > utcnow() - timedelta(days=1)
-    )
+    # Of all users together: they share one API key, and anyone can sign up a second time.
+    today = select(func.count(Run.id)).where(Run.started_at > utcnow() - timedelta(days=1))
     if (db.scalar(today) or 0) >= settings.runs_per_day:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Only {settings.runs_per_day} runs a day")
     run = Run(engagement_id=engagement.id, demo=demo, messages=agent.first_message(engagement))

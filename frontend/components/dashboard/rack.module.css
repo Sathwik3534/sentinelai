@@ -1,0 +1,148 @@
+/* Only shows up when loading takes a while. On most days it would just flicker. */
+.late {
+  animation: late 0.4s steps(1);
+}
+@keyframes late {
+  from { visibility: hidden; }
+}
+
+/* Engagements are cartridges in a rack. The one that waits for you sticks out of it. */
+.rack {
+  container-type: inline-size;
+  --holes: repeating-linear-gradient(var(--color-seam) 0 5px, transparent 5px 14px);
+  min-height: 42vh;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--color-seam);
+  background:
+    var(--holes) left / 5px 100% no-repeat,
+    var(--holes) right / 5px 100% no-repeat;
+}
+.rack ul {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 4px;
+}
+/* An empty slot, for the next one */
+.slot {
+  margin-bottom: 4px;
+  border: 1px dashed color-mix(in srgb, var(--color-dim) 65%, transparent);
+}
+.slot form {
+  padding: 20px 20px 20px 33px;
+}
+.open + form {
+  padding-top: 8px;
+}
+.open {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  padding: 11px 16px 11px 33px;
+  font-weight: 600;
+}
+.open::before { /* a plus made of lamps */
+  content: "";
+  width: 15px;
+  height: 15px;
+  background:
+    linear-gradient(currentColor 0 0) center / 100% 3px no-repeat,
+    linear-gradient(currentColor 0 0) center / 3px 100% no-repeat;
+}
+.open[aria-expanded="true"]::before { background-size: 100% 3px, 0 0; }
+.slot:has(.open:hover) { border-color: var(--color-chrome); }
+
+.cartridge {
+  --edge: var(--color-seam);
+  --grip: var(--color-seam);
+  --lit: transparent;
+  --face: 100% 50px; /* the part that lights up: on top on a phone, else at the side */
+  --pulled: 0px;
+  position: relative;
+  display: grid;
+  gap: 6px 24px;
+  padding: 12px 16px 12px 34px;
+  border: 1px solid var(--edge);
+  background:
+    repeating-linear-gradient(90deg, var(--grip) 0 2px, transparent 2px 5px) 9px 0 / 12px 100% no-repeat,
+    linear-gradient(var(--lit) 0 0) 0 0 / var(--face) no-repeat,
+    var(--color-hull);
+  transform: translateX(calc(-1 * var(--pulled)));
+  transition: transform 0.12s steps(3);
+}
+.state {
+  font-weight: 600;
+}
+.found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+}
+.cartridge:is(:hover, :has(:focus-visible)) {
+  --edge: var(--color-chrome);
+  --pulled: 10px;
+}
+.cartridge:has(:focus-visible) {
+  outline: 2px solid var(--color-you);
+  outline-offset: 2px;
+}
+.cartridge a {
+  outline: none;
+}
+
+.cartridge[data-state="running"] { --grip: var(--color-agent); }
+.cartridge[data-state="running"] .state { color: var(--color-agent); }
+.cartridge[data-state="failed"] { --grip: var(--color-guard); }
+.cartridge[data-state="failed"] .state { color: var(--color-guard); }
+.cartridge:is([data-state="new"], [data-state="stopped"], [data-state="closed"]) .state { color: var(--color-dim); }
+.cartridge[data-state="closed"] { background-color: transparent; }
+.cartridge[data-state="closed"] a { color: var(--color-dim); }
+.cartridge[data-state="closed"] .found { opacity: 0.7; }
+
+.cartridge[data-state="waiting"] {
+  --grip: var(--color-void);
+  --lit: var(--color-you);
+  --edge: var(--lit);
+  --pulled: 26px;
+  transition: transform 0.5s steps(8); /* slow enough to be seen when it happens */
+}
+.cartridge[data-state="waiting"]:is(:hover, :has(:focus-visible)) {
+  --edge: var(--color-chrome);
+  transition-duration: 0.12s;
+}
+.cartridge[data-state="waiting"] .state {
+  margin-bottom: 18px;
+  color: var(--color-void);
+  font-size: 1.125rem;
+}
+
+@media (width >= 64rem) {
+  .cartridge {
+    --face: 178px 100%;
+    grid-template-columns: 9rem minmax(0, 1fr) minmax(0, 17rem);
+    align-items: center;
+  }
+  .cartridge[data-state="waiting"] { padding-block: 26px; }
+  .cartridge[data-state="waiting"]:is(:hover, :has(:focus-visible)) { --pulled: 36px; }
+  .cartridge[data-state="waiting"] .state { margin-bottom: 0; }
+}
+/* Not the width of the window, because the helper may take a part of it */
+@container (width >= 72rem) {
+  .cartridge { grid-template-columns: 9rem minmax(0, 1fr) auto; }
+  /* A column for each severity, so the same ones stand below each other */
+  .found {
+    display: grid;
+    grid-template-columns:
+      minmax(8rem, auto) minmax(6.75rem, auto) minmax(8.5rem, auto)
+      minmax(6.25rem, auto) minmax(6.25rem, auto);
+    column-gap: 12px;
+  }
+}
+
+@supports (corner-shape: bevel) {
+  .cartridge {
+    border-top-right-radius: 14px;
+    corner-shape: bevel;
+  }
+}

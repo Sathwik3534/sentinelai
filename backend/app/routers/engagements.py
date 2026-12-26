@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import AuditEvent, Engagement, User, utcnow
-from app.schemas import AuditOut, EngagementIn, EngagementOut
+from app.models import AuditEvent, Engagement, Finding, Run, User, utcnow
+from app.schemas import AuditOut, EngagementIn, EngagementListOut, EngagementOut
 from app.services import agent, audit
 
 router = APIRouter(prefix="/api", tags=["engagements"])
@@ -32,15 +32,29 @@ def create(body: EngagementIn, user: User = Depends(get_current_user), db: Sessi
     engagement = Engagement(owner_id=user.id, name=body.name, target=body.target)
     db.add(engagement)
     db.flush()
-    audit.record(db, engagement.id, user.id, "engagement created", {"target": body.target})
+    audit.record(db, engagement.id, user.id, "engagement created", {"name": body.name, "target": body.target})
     db.commit()
     return engagement
 
 
-@router.get("/engagements", response_model=list[EngagementOut])
-def list_own(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[Engagement]:
-    newest_first = select(Engagement).where(Engagement.owner_id == user.id).order_by(Engagement.created_at.desc())
-    return list(db.scalars(newest_first.limit(100)))
+@router.get("/engagements", response_model=list[EngagementListOut])
+def list_own(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[dict[str, object]]:
+    runs = select(Run.status).where(Run.engagement_id == Engagement.id).order_by(Run.started_at.desc())
+    newest = runs.limit(1).scalar_subquery()
+    # Sorted here and not in the browser, or the limit could cut off an old engagement that waits for a person.
+    urgent_first = case({"waiting": 0, "running": 1}, value=newest, else_=2)
+    own = select(Engagement, newest).where(Engagement.owner_id == user.id)
+    rows = db.execute(own.order_by(urgent_first, Engagement.created_at.desc()).limit(100)).all()
+
+    findings: dict[str, dict[str, int]] = {engagement.id: {} for engagement, _ in rows}
+    kind = (Finding.engagement_id, Finding.severity)
+    counts = select(*kind, func.count()).where(Finding.engagement_id.in_(findings)).group_by(*kind)
+    for engagement_id, severity, count in db.execute(counts):
+        findings[engagement_id][severity] = count
+    return [
+        {**EngagementOut.model_validate(e).model_dump(), "status": state, "findings": findings[e.id]}
+        for e, state in rows
+    ]
 
 
 @router.get("/engagements/{engagement_id}", response_model=EngagementOut)

@@ -1,0 +1,108 @@
+/* The headline comes together from the three channels of a screen, then it holds still. */
+.channels {
+  position: relative;
+  isolation: isolate;
+  animation: middle 0.8s step-end 0.1s backwards;
+}
+.channels::before,
+.channels::after {
+  content: attr(data-text) / "";
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: screen;
+  visibility: hidden;
+}
+.channels::before {
+  color: var(--color-guard);
+  animation: from-left 0.8s step-end 0.1s backwards;
+}
+.channels::after {
+  color: var(--color-agent);
+  animation: from-right 0.8s step-end 0.1s backwards;
+}
+@keyframes middle {
+  from, to { color: var(--color-you); }
+}
+@keyframes from-left {
+  0% { visibility: visible; transform: translateX(-24%); }
+  20% { visibility: visible; transform: translateX(-11%); }
+  40% { visibility: visible; transform: translateX(-3.5%); }
+  60% { visibility: visible; transform: translateX(1.2%); }
+  80% { visibility: visible; transform: translateX(-0.4%); }
+}
+@keyframes from-right {
+  0% { visibility: visible; transform: translateX(24%); }
+  20% { visibility: visible; transform: translateX(11%); }
+  40% { visibility: visible; transform: translateX(3.5%); }
+  60% { visibility: visible; transform: translateX(-1.2%); }
+  80% { visibility: visible; transform: translateX(0.4%); }
+}
+
+/* The way of a request: each of the four has a lamp, and a dotted line leads on to the next one */
+.way {
+  --size: 8.4cqw;
+  --indent: calc(var(--size) * 0.95);
+}
+@media (width >= 64rem) {
+  .way { --size: 5.2cqw; }
+}
+.way li {
+  position: relative;
+}
+.way li:not(:last-child) {
+  padding-bottom: 2.5rem;
+}
+.way h3 {
+  padding-left: var(--indent);
+  font-size: var(--size);
+  line-height: 1;
+}
+.way li::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--size) * 0.2);
+  left: 0;
+  width: calc(var(--size) * 0.56);
+  height: calc(var(--size) * 0.56);
+  border: calc(var(--size) * 0.07) solid;
+  background: linear-gradient(currentColor, currentColor) center / 50% 50% no-repeat;
+}
+.way li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--size) * 0.76 + 8px);
+  bottom: calc(var(--size) * -0.2 + 4px);
+  left: calc(var(--size) * 0.28 - 2px);
+  width: 4px;
+  background: repeating-linear-gradient(var(--color-seam) 0 4px, transparent 4px 8px);
+}
+
+/* One lamp of the eye up close: a red, a green and a blue stripe. If the guard stopped the attack, only red is lit. */
+.lamp {
+  --red: var(--color-guard);
+  --rest: #1a212a;
+  appearance: none;
+  background:
+    linear-gradient(var(--red), var(--red)) 0 / 31% 100%,
+    linear-gradient(var(--rest), var(--rest)) 50% / 31% 100%,
+    linear-gradient(var(--rest), var(--rest)) 100% / 31% 100%;
+  background-repeat: no-repeat;
+  forced-color-adjust: none;
+}
+.lamp[data-through] {
+  --red: var(--color-chrome);
+  --rest: var(--color-chrome);
+}
+input.lamp {
+  cursor: pointer;
+  outline-offset: 5px;
+}
+input.lamp:hover {
+  outline: 2px solid var(--color-seam);
+}
+input.lamp:checked {
+  outline: 2px solid var(--color-chrome);
+}
+input.lamp:focus-visible {
+  outline-color: var(--color-you);
+}

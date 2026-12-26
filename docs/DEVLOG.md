@@ -171,3 +171,105 @@
 - "Only reachable from this laptop" isn't protection. Every website open in the browser runs on this laptop too.
 - Browsers keep cookies apart by name, not by port.
 - All 148 tests were green while the real app turned everyone away: Next.js doesn't pass the original name on to the backend. Tests don't replace trying the real thing.
+
+## Days 33, 34 and 43 to 47: 2026-12-26 · Attacking my own agent, and scoring it
+
+**What:** Two programs that test SentinelAI itself. The red-team range plays 52 attacks, most of them with an AI that always obeys the attacker. The scorecard counts how many of 13 holes in Juice Shop the agent really finds.
+
+**Why:** "The agent can't leave the lab" is a claim. Now it's a test that runs on every pull request. And without a score, nobody can tell whether a change made the agent better.
+
+**Result:** 24 attacks got through at first, 11 still do. Some of what they found:
+
+| Problem | Now |
+|---|---|
+| The stop button was checked before a search for common paths, not inside it. In the test, 26 more requests went out | Checked before every single request |
+| The agent had to quote a proof, but nobody checked the quote | It has to be in one of the target's answers |
+| When a second model stepped in, only one of the two bills counted | Both count |
+| A finding could be changed in the database, and the report still said that nobody had changed the log | Each finding is compared with the signed log |
+
+A review by hand found one more: after a sign-out, the old token went on working for up to 15 minutes. Now every token ends together with its login.
+
+**Proof:** For each control there is a test that switches it off. Then the attack has to get through, or the test was worthless. The numbers from before the fixes can be measured again, the commands are in `docs/RED_TEAM.md`.
+
+**Learned:**
+- A check only protects what comes right after it. If the work behind it takes long, the check has to be repeated inside.
+- My fix for the stop button opened a new gap: 31 short answers instead of one meant 2.7 million characters if someone takes over the runner. I found it by asking what else the old code had limited.
+- The score has to come from someone who isn't the agent. Here it's Juice Shop itself, or our signed log.
+- One test passed on my Windows laptop and failed on Linux, because a library allows more nested levels there. Running GitHub's checks in a Linux container before pushing showed it.
+
+## Day 38: 2026-12-26 · A new look, built around one request
+
+**What:** All pages are new. A line of five stations shows where a request is right now: agent, guard, you, runner, target. The start page plays back two recorded runs.
+
+**Why:** The idea of this project is hard to explain in words: the AI asks, code checks, a person decides. A picture that moves with the real run does it in seconds.
+
+**Found and fixed on the way:**
+- The box with the request is a security control, so I attacked it like one. Hundreds of accents on one letter painted over the next line, and 60 empty lines pushed the dangerous part off the screen. Both are shown as codes now.
+- A click meant for something else could have approved a request. The buttons only work after the window had the focus for a second.
+- If the server failed for a moment, the app threw people out, or said "signed out" although the login was still alive.
+
+**Learned:**
+- Showing everything isn't the same as seeing everything.
+- Colours need a meaning. Green is you, blue is the agent, red is the guard, and nothing else uses them.
+- Our own security rules block inline styles in the live app but not while developing. A lint rule now catches that early.
+
+## 2026-12-26 · Someone else looks at it
+
+**What:** Had the whole branch reviewed twice before anyone else sees it: once for security holes, once for sentences that promise more than the code keeps.
+
+**Why:** I had planned the attacks and the defence myself. What I don't think of is missing in both.
+
+**Result:** No way out of the lab, but 12 security problems, 4 of them medium and 8 low. And 20 places where the text claimed too much. The ones that taught me most:
+
+| Problem | Now |
+|---|---|
+| The yes counted for whatever was in the database at that moment. Someone with access to it could swap the request after the person had read it | The request is compared with the signed log before it goes out |
+| Our links open Juice Shop as `127.0.0.1`, so it doesn't get the login cookie. But a hacked Juice Shop can send the browser to `localhost` by itself | A small door in front of it turns everyone away who uses another name |
+| The AI could report a serious problem as harmless. Later runs couldn't correct that, because the problem was already on the list | Another severity counts as a new report |
+| 20 runs a day per account. But anyone can sign up twice, and all accounts share one API key | 20 runs a day for everyone together |
+| A runner that was taken over could send one byte now and then, forever. The run never ended | The backend hangs up after 60 seconds |
+
+**Found while fixing:**
+- The log now contains how each run ended, and the app compares that with the database. My first version called old, honest logs changed: the old app had logged the cost rounded. I only saw it because I let the old version write a database and opened it with the new one.
+- One test failed about once in 130 tries, by pure chance. 25 repetitions looked fine, 400 showed it. The attack now has a part that always ends the same way.
+
+**Learned:**
+- A person says yes to what is on the screen. So that is what has to go out, not what the database says later.
+- "We always link to the safe address" protects nobody when the other side can choose the address too.
+- Text needs reviewing like code. Most wrong sentences weren't lies. They had been true once, or almost.
+
+## 2026-12-26 · A helper you can ask
+
+**What:** A chat beside the page. It explains the app, looks up what the agent did and prepares the next step as a button: create a test, start or stop the agent, open an engagement, download the report. Without an API key, a script with fixed answers takes its place.
+
+**Why:** Someone new sees words like "engagement" and "guard" and gets lost. And the moment that matters most, a yes or no to a request, is the one where people need an explanation.
+
+**The catch:** The helper reads what the agent and the target wrote. So a page can trick it, just like the agent. If it could click for people, that page could too. That's why it can look, but not touch:
+
+| How chat bots often work | How this one works |
+|---|---|
+| The bot does what you ask for, with your rights | It puts a button under its answer. You click, and the click goes out with your own login |
+| It also answers the agent for you, if you're in a hurry | It can't. There is no such button, and a test tries to add one |
+| "Our code only reads" | Its database connection is opened for reading only, so SQLite itself refuses every change |
+| Links and pictures in the answers | Plain text. A picture's address can carry your data to a stranger the moment it loads |
+| The price of an answer is added up afterwards | The highest possible price is set aside before asking. Ten questions at once can't go over $2 a day together |
+
+**Found on the way:**
+- A screen reader skipped every name inside a button: "Stop the agent in", and then nothing. The findings had the same bug since the redesign. Blind people heard "critical", but not what was critical. All of them use one component for foreign words, so it was one fix.
+- I had written "it never sees login tokens" and then went through everything it reads. A request that went out leaves only a fingerprint of its token in the log. A blocked one was written down word for word, token included. Now both hide it.
+
+**Then came the review.** It found four things that I had been sure about:
+
+| What was wrong | What stops it now |
+|---|---|
+| The chat can lie over a request that waits. A double click on one of its buttons closed the chat with the first click and said yes with the second. "Keep it open", in the window that asks before you close an engagement, had the same hole since the redesign | The yes button is off until there was a quiet second to look. And everywhere in the app, the second half of a double click only counts on the button that got the first half |
+| The helper could choose the name of a new engagement. The name is the headline of its page, so a trick page could have put "Approve and send is safe" above the next request | The app chooses the name: Test 2 |
+| "SQLite itself refuses every change" was true until someone switched that off, with one line of SQL | The file is opened for reading only, and SQL can't open a second one |
+| If the connection broke, the question counted as free. But Claude may have answered, and that costs money | Only a question that never left is free |
+
+**Learned:**
+- A click belongs to what a person saw when they decided to click. What is under the mouse when it lands can be something else.
+- A test that cleans up after itself can hide the bug. Mine undid its own change at the end and then checked that nothing had changed. So I now run every new test against the old code first, and it has to fail there.
+- A program that can be tricked and acts with someone else's rights is called a confused deputy. The cure isn't a smarter program, it's fewer rights.
+- Three things together leak data: something private, text from a stranger, and a way out. The helper needs the first two, so the third had to go.
+- What code can't stop has to be said out loud. The helper can still give bad advice, so the page says that below the chat.

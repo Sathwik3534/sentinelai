@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { isOurs } from "../../../lib/name.ts"; // the whole path, so that the test runs without Next.js
 
 /**
  * Same-origin proxy to FastAPI. The browser only ever talks to the Next origin, so the
@@ -9,7 +10,6 @@ import type { NextRequest } from "next/server";
 export const dynamic = "force-dynamic";
 
 const FORWARD_REQ_HEADERS = ["authorization", "content-type", "cookie", "user-agent", "x-requested-with"];
-const OUR_NAME = "localhost"; // put your own domain here when you put the app online
 const MAX_BODY = 10_000; // bytes. The biggest thing the app sends is a short form
 const DROP_RES_HEADERS = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "set-cookie"]);
 
@@ -17,10 +17,8 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   const backend = process.env.BACKEND_URL ?? "http://localhost:8000";
   const { path } = await ctx.params;
 
-  // Any website can point its own name at this machine (DNS rebinding). Its pages could then use the app like our own.
-  // Not even 127.0.0.1: Juice Shop is opened under that name, and would be handed our login cookie.
-  if (req.headers.get("host")?.split(":")[0] !== OUR_NAME) {
-    return Response.json({ detail: `This app only works under the name ${OUR_NAME}` }, { status: 400 });
+  if (!isOurs(req.headers.get("host"))) {
+    return Response.json({ detail: "This app only works under its own name" }, { status: 400 });
   }
 
   // Only forward clean path segments; blocks ../ tricks into other backend routes.
