@@ -37,7 +37,8 @@ def api(monkeypatch):
     def answer(status=200, body=ANSWER):
         def handler(request):
             requests.append(request)
-            return httpx2.Response(status, json=body)
+            text = body if isinstance(body, str) else json.dumps(body)
+            return httpx2.Response(status, content=text, headers={"Content-Type": "application/json"})
 
         http = httpx2.Client(transport=httpx2.MockTransport(handler))
         client = anthropic.Anthropic(api_key="sk-test", http_client=http, max_retries=0)
@@ -56,6 +57,37 @@ def test_what_we_send_and_get_back(api):
     assert reply.stop_reason == "tool_use"
     assert reply.content == CONTENT  # must go back unchanged, or the API refuses the next turn
     assert reply.cost == pytest.approx(4 + 20 + 5 + 0.2)
+
+
+def test_a_model_that_was_stopped_halfway_is_paid_too(api):
+    # The safety filters stopped the first model, and another one took over. That one costs more.
+    tokens = {"input_tokens": 0, "output_tokens": 1_000_000}
+    tokens |= {"cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+    attempts = [
+        {"type": "message", "model": "claude-opus-5-6", **tokens},
+        {"type": "fallback_message", "model": "claude-opus-4-8", **tokens},
+    ]
+    api(body={**ANSWER, "model": "claude-opus-4-8", "usage": {**tokens, "iterations": attempts}})
+    assert model.ask(agent.SYSTEM, agent.TOOLS, QUESTION, last=False).cost == pytest.approx(20 + 25)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ['"\\ud800"', "[" * 200 + "]" * 200, "[" * 9000 + "]" * 9000, "9" * 5000],
+    ids=["half_a_character", "nested", "nested_deeper", "giant_number"],
+)
+def test_an_answer_nobody_can_read_is_explained(api, url):
+    # A hijacked model can write anything. This has to go back to the API and into the database in one piece.
+    api(body=json.dumps(ANSWER, ensure_ascii=False).replace('"/é"', url))
+    with pytest.raises(RunFailed, match="can't be read"):
+        model.ask(agent.SYSTEM, agent.TOOLS, QUESTION, last=False)
+
+
+def test_what_the_model_wrote_stays_out_of_the_server_log(api, recwarn):
+    # The library warns about wrong types and quotes them. Python would print that next to our log lines.
+    api(body={**ANSWER, "content": [{**CONTENT[2], "input": "private"}]})
+    assert model.ask(agent.SYSTEM, agent.TOOLS, QUESTION, last=False).content[0]["input"] == "private"
+    assert not recwarn.list
 
 
 def test_no_tools_on_the_last_turn(api):
