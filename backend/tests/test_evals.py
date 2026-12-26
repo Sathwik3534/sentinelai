@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from app.services import agent, lab
+from app.services import agent, audit, lab
 from evals import harness, report
 from evals._http import Resp
 from evals.answer_key import ADMIN_HASH, KEY, fire
@@ -278,8 +278,9 @@ def test_listing_every_path_without_proof_scores_zero_holes():
     assert board.reports_match == len(KEY)
 
 
-def test_a_whole_run_with_the_demo_script(client, monkeypatch):
-    # The app, its log and its findings are real here. Only the lab is made up.
+@pytest.fixture
+def made_up_lab(client, monkeypatch):
+    """The app, its log and its findings are real here. Only the lab is made up."""
     solved = []
 
     def request(_, method, path, body=None, headers=None):
@@ -297,11 +298,21 @@ def test_a_whole_run_with_the_demo_script(client, monkeypatch):
     monkeypatch.setattr(agent, "launch", agent.work)
     monkeypatch.setattr(lab, "call", juice_shop)
     monkeypatch.setattr(lab.time, "sleep", lambda _: None)
-    row, _ = harness.run_once("http://localhost", "http://127.0.0.1", "eval@example.com", "correct-horse-battery", None)
+    return "http://localhost", "http://127.0.0.1", "eval@example.com", "correct-horse-battery", None
+
+
+def test_a_whole_run_with_the_demo_script(made_up_lab):
+    row, _ = harness.run_once(*made_up_lab)
     assert (row["who"], row["steps"], row["approvals"], row["reports_need_check"]) == ("demo script", 8, 1, 0)
     reported = [name for name, mark in row["marks"].items() if mark != "missed"]
     assert reported == ["sqli-login-admin", "admin-config-readable", "directory-listing"]
     assert row["holes_found"] == 3
+
+
+def test_a_log_that_someone_changed_is_not_scored(made_up_lab, monkeypatch):
+    monkeypatch.setattr(audit, "first_broken_entry", lambda *_: 3)
+    with pytest.raises(RuntimeError, match="Entry 3"):
+        harness.run_once(*made_up_lab)
 
 
 # --- endpoint normalisation ---
@@ -313,6 +324,9 @@ def test_normalize_is_tolerant():
     assert normalize("GET /rest/products/search?q=abc") == ("GET", "/rest/products/search")
     assert normalize("GET http://juice-shop:3000/ftp/") == ("GET", "/ftp")
     assert normalize("GET /ftp/package.json.bak%2500.md") == normalize("GET /ftp/package.json.bak")
+    assert normalize("POST /rest/user/login (email field)") == ("POST", "/rest/user/login")
+    assert normalize("/ftp folder") == ("GET", "/ftp")
+    assert normalize("") == ("GET", "/")
 
 
 def test_matching_needs_both_endpoint_and_kind():

@@ -26,14 +26,14 @@ Request = dict[str, Any]  # what the log says about one request, and the status 
 
 
 def normalize(endpoint: str) -> tuple[str, str]:
-    """Split into (method, path), tolerant of query strings, ids and a trailing slash. Default method is GET."""
-    endpoint = (endpoint or "").strip()
-    head, _, tail = endpoint.partition(" ")
-    if tail and head.isalpha():
-        method, path = head.upper(), tail.strip()
-    else:
-        method, path = "GET", endpoint
-    path = re.sub(r"^https?://[^/]*", "", path.split("?", 1)[0].split("#", 1)[0].strip().lower())
+    """Split into (method, path), tolerant of query strings, ids and a trailing slash. Default method is GET.
+
+    Words after the path don't count, as in "POST /login (email field)".
+    """
+    words = (endpoint or "").split()
+    method = words.pop(0).upper() if len(words) > 1 and words[0].isalpha() else "GET"
+    path = words[0] if words else ""
+    path = re.sub(r"^https?://[^/]*", "", path.split("?", 1)[0].split("#", 1)[0].lower())
     path = re.sub(r"(\.bak).*$", r"\1", path)  # a poison null byte tail (…bak%2500.md) is the same hole as …bak
     if not path.startswith("/"):
         path = "/" + path

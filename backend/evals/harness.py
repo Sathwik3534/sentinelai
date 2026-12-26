@@ -114,8 +114,10 @@ def run_once(
         time.sleep(2)
 
     findings = app.authed("GET", f"/api/engagements/{engagement['id']}/findings").json()
-    log = app.authed("GET", f"/api/engagements/{engagement['id']}/audit").json()["events"]
-    board = score(findings, KEY, before, juice_solved(juice), answered(log))
+    log = app.authed("GET", f"/api/engagements/{engagement['id']}/audit").json()
+    if log["broken_at"]:
+        raise RuntimeError(f"Entry {log['broken_at']} of the log was changed, so this run can't be scored.")
+    board = score(findings, KEY, before, juice_solved(juice), answered(log["events"]))
     result = {
         "who": "demo script" if run["demo"] else MODEL,
         "date": datetime.now(UTC).date().isoformat(),
