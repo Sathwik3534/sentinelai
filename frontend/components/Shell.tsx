@@ -7,6 +7,7 @@ import Eye from "@/components/Eye";
 import { AskHelper } from "@/components/helper/Helper";
 import Mark from "@/components/Mark";
 import { useAuth } from "@/lib/auth";
+import { ignoreStrayClicks } from "@/lib/clicks";
 
 /** The frame around every page that needs a login. */
 export default function Shell({ children }: { children: React.ReactNode }) {
@@ -17,6 +18,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (ready && !user) router.replace("/login");
   }, [ready, user, router]);
+  useEffect(ignoreStrayClicks, []);
 
   if (!ready || !user) return <Splash trouble={!ready && unreachable} />;
 

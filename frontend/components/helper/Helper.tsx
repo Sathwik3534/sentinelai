@@ -11,11 +11,12 @@ import type { HelperAnswer, Limits } from "@/lib/types";
 import styles from "./helper.module.css";
 
 const panel = () => document.getElementById("helper") as HTMLDialogElement;
+const ROOM_FOR_BOTH = "(width >= 80rem)";
 
 /** Opens it beside the page if there is room for both, else over it. */
 function openHelper() {
   if (!panel().open) {
-    if (matchMedia("(width >= 80rem)").matches) panel().show();
+    if (matchMedia(ROOM_FOR_BOTH).matches) panel().show();
     else panel().showModal();
   }
   toTheQuestion();
@@ -70,6 +71,17 @@ function Chat() {
   useEffect(() => {
     api<Limits>("/api/limits").then(setLimits, () => {}); // without them, the panel only says less
   }, [api]);
+  useEffect(() => {
+    // When the window gets narrower, a panel beside the page would come to lie over the request that waits for a yes
+    const room = matchMedia(ROOM_FOR_BOTH);
+    const fit = () => {
+      if (!panel().open) return;
+      panel().close();
+      openHelper();
+    };
+    room.addEventListener("change", fit);
+    return () => room.removeEventListener("change", fit);
+  }, []);
   useEffect(() => {
     // The newest question goes to the top, so a long answer can be read from its start
     const question = [...tape.current!.querySelectorAll<HTMLElement>("[data-who=you]")].at(-1);

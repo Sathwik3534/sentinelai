@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Quote from "@/components/Quote";
+import { whenSeen } from "@/lib/clicks";
 import { revealAll } from "@/lib/reveal";
 import type { PendingRequest } from "@/lib/types";
 
@@ -13,31 +14,12 @@ export default function Approval({
   decide: (approve: boolean) => Promise<void>;
 }) {
   const title = useId();
+  const box = useRef<HTMLElement>(null);
   const [seen, setSeen] = useState(false);
   const [answered, setAnswered] = useState(false);
   const sent = `${request.method} ${request.url}${request.body && `\n${request.content_type}\n\n${request.body}`}`;
 
-  // The request shows up on its own, so a click meant for something else could hit. The buttons only work once the
-  // window has been in front for a second, and that starts again whenever you come back from another window.
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const back = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => setSeen(true), 1000);
-    };
-    const away = () => {
-      clearTimeout(timer);
-      setSeen(false);
-    };
-    if (document.hasFocus()) back();
-    addEventListener("focus", back);
-    addEventListener("blur", away);
-    return () => {
-      clearTimeout(timer);
-      removeEventListener("focus", back);
-      removeEventListener("blur", away);
-    };
-  }, []);
+  useEffect(() => whenSeen(box.current!, setSeen), []); // until then, the buttons are off
 
   const answer = async (approve: boolean) => {
     setAnswered(true);
@@ -47,7 +29,7 @@ export default function Approval({
   const locked = !seen || answered;
 
   return (
-    <section aria-labelledby={title} className="plate border-2 border-you p-5 sm:p-6">
+    <section ref={box} aria-labelledby={title} className="plate border-2 border-you p-5 sm:p-6">
       <h2 id={title} className="text-2xl">
         May the agent send this?
       </h2>

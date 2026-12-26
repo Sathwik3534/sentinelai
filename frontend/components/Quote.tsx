@@ -1,8 +1,8 @@
 import { reveal, revealAll } from "@/lib/reveal";
 
 /**
- * Words that came from the agent or the target. They are always set in the machine typeface, and the app itself never
- * uses that one, so a hostile page can't pass its words off as ours. Screen readers announce them as a quote.
+ * Words that came from the agent or the target. They are always set in the machine typeface, never in the one the app
+ * speaks in, so a hostile page can't pass its words off as ours. Screen readers announce them as a quote.
  * Invisible characters show up as codes. `exact` is for requests that wait for a yes: there even a lookalike letter
  * shows as its code.
  */
