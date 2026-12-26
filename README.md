@@ -37,7 +37,7 @@ docker compose up --build
 - **The app:** http://localhost:3000. Create an account first, with a password of at least 12 characters. It stays on your computer.
 - **Juice Shop:** http://127.0.0.1:3001. It doesn't open as `localhost`, because browsers share cookies between ports, and then it would be handed SentinelAI's login cookie.
 
-To let Claude do the testing, put an `ANTHROPIC_API_KEY` into `.env`. After about $1 it may only sum up, but that last step can be expensive: the worst run we could build comes to $4.96. The chat helper gets $2 a day at most. So set a spending limit in the Claude Console as well. What the target answers and what you ask the helper is then sent to the Claude API, which keeps it for 30 days with this model.
+To let Claude do the testing, put an `ANTHROPIC_API_KEY` into `.env`. After about $1 it may only sum up, but that last step can be expensive: the worst run we could build comes to $4.96. The chat helper stops at $2 a day, but a restart of the app starts a new day. So set a spending limit in the Claude Console as well. What the target answers and what you ask the helper is then sent to the Claude API, which keeps it for 30 days with this model.
 
 ## How a run works
 
@@ -90,7 +90,7 @@ The [threat model](docs/THREAT_MODEL.md) lists the threats we know, how each one
 | Findings carry scripts or links | Shown as plain text, only our own scripts may run (nonce-based CSP), marked as code in the report |
 | Someone edits the log or a finding | Entries are signed in a chain with a key that isn't in the database, and the database refuses to update or delete them. The target, the findings and how each run ended are compared with the log. Requests are logged before they go out |
 | The agent makes up a finding | It has to quote its proof, and the quote has to be in one of the target's answers. What it means is up to you to check |
-| A page uses the chat helper to get around all this | The helper can look, but not touch. Its database connection can only read, and only your own engagements. It suggests buttons, but our code writes their labels, nothing happens without your click, and none of them answers a request of the agent. Its answers are plain text: no links, no pictures, nothing that could carry data out |
+| A page uses the chat helper to get around all this | The helper can look, but not touch. Its database connection can only read, and our code only looks up your own engagements for it. It suggests buttons, but our code writes their labels, nothing happens without your click, and none of them answers a request of the agent. Its answers are plain text: no links, no pictures, nothing that could carry data out |
 | An answer from the target hacks the runner | No secrets, no internet, read-only, limited CPU and memory. The backend cuts its answers off after 100,000 bytes or 60 seconds |
 
 <details>

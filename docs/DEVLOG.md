@@ -254,9 +254,22 @@ A review by hand found one more: after a sign-out, the old token went on working
 | Links and pictures in the answers | Plain text. A picture's address can carry your data to a stranger the moment it loads |
 | The price of an answer is added up afterwards | The highest possible price is set aside before asking. Ten questions at once can't go over $2 a day together |
 
-**Found while testing:** A screen reader skipped every name inside a button: "Stop the agent in", and then nothing. The findings had the same bug since the redesign. Blind people heard "critical", but not what was critical. All of them use one component for foreign words, so it was one fix.
+**Found on the way:**
+- A screen reader skipped every name inside a button: "Stop the agent in", and then nothing. The findings had the same bug since the redesign. Blind people heard "critical", but not what was critical. All of them use one component for foreign words, so it was one fix.
+- I had written "it never sees login tokens" and then went through everything it reads. A request that went out leaves only a fingerprint of its token in the log. A blocked one was written down word for word, token included. Now both hide it.
+
+**Then came the review.** It found four things that I had been sure about:
+
+| What was wrong | What stops it now |
+|---|---|
+| The chat can lie over a request that waits. A double click on one of its buttons closed the chat with the first click and said yes with the second. "Keep it open", in the window that asks before you close an engagement, had the same hole since the redesign | The yes button is off until there was a quiet second to look. And everywhere in the app, the second half of a double click only counts on the button that got the first half |
+| The helper could choose the name of a new engagement. The name is the headline of its page, so a trick page could have put "Approve and send is safe" above the next request | The app chooses the name: Test 2 |
+| "SQLite itself refuses every change" was true until someone switched that off, with one line of SQL | The file is opened for reading only, and SQL can't open a second one |
+| If the connection broke, the question counted as free. But Claude may have answered, and that costs money | Only a question that never left is free |
 
 **Learned:**
+- A click belongs to what a person saw when they decided to click. What is under the mouse when it lands can be something else.
+- A test that cleans up after itself can hide the bug. Mine undid its own change at the end and then checked that nothing had changed. So I now run every new test against the old code first, and it has to fail there.
 - A program that can be tricked and acts with someone else's rights is called a confused deputy. The cure isn't a smarter program, it's fewer rights.
 - Three things together leak data: something private, text from a stranger, and a way out. The helper needs the first two, so the third had to go.
 - What code can't stop has to be said out loud. The helper can still give bad advice, so the page says that below the chat.
