@@ -38,7 +38,7 @@ export default function Attacks({ attacks }: { attacks: Attack[] }) {
                     checked={a === chosen}
                     onChange={() => setChosen(a)}
                     data-through={!a.stopped || undefined}
-                    className={`${styles.lamp} size-11 scroll-mb-72 lg:size-16`}
+                    className={`${styles.lamp} size-11 max-lg:[@media(height>=32rem)]:scroll-mb-72 lg:size-16`}
                   />
                 ))}
             </div>
@@ -46,8 +46,9 @@ export default function Attacks({ attacks }: { attacks: Attack[] }) {
         ))}
       </div>
 
-      {/* Stays at the bottom of a small screen, so it's in sight whichever lamp is chosen */}
-      <div className="plate sticky bottom-0 mt-10 grid gap-x-12 gap-y-2 px-5 py-4 sm:p-8 lg:static lg:min-h-40 lg:grid-cols-2">
+      {/* Stays at the bottom of a narrow screen, so it's in sight whichever lamp is chosen. On a very low one it would
+          cover the lamps */}
+      <div className="plate bottom-0 mt-10 grid gap-x-12 gap-y-2 px-5 py-4 sm:p-8 max-lg:[@media(height>=32rem)]:sticky lg:min-h-40 lg:grid-cols-2">
         <h3 className="text-lg wrap-anywhere sm:text-3xl">{chosen.title}</h3>
         <div role="status" className="text-pretty sm:text-lg">
           <p className={`font-loud font-bold sm:text-xl ${chosen.stopped ? "text-guard" : ""}`}>
