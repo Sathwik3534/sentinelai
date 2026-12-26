@@ -1,0 +1,85 @@
+/* A control room uses the whole screen, not only the column in which Shell.tsx puts a page */
+main:has(> .room) {
+  max-width: 120rem;
+  padding-top: 16px;
+}
+
+.bar { container-type: scroll-state; }
+.notice { position: relative; }
+/* On a low screen, or at a zoom of 400%, nothing sticks. It would cover the request and its buttons. */
+@media (height >= 32rem) {
+  .bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .notice {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    left: 20px;
+    z-index: 20;
+  }
+  /* What gets the focus or is jumped to must not hide under the bar, which has more lines on a phone */
+  html:has(.room) { scroll-padding-top: 144px; }
+}
+@media (width >= 40rem) and (height >= 32rem) {
+  html:has(.room) { scroll-padding-top: 96px; }
+  .notice {
+    right: 32px;
+    left: auto;
+    width: 420px;
+  }
+}
+/* Once the bar sticks to the top, the request is out of sight. Then it offers the way back to it. */
+.jump { display: none; }
+@container scroll-state(stuck: top) {
+  .jump { display: block; }
+  .jump + * { display: none; }
+}
+
+.wall {
+  display: grid;
+  column-gap: 48px;
+  grid-template: "eye" "stage" "findings" "log" "runs" / minmax(0, 1fr);
+}
+.wall > * + * { margin-top: 40px; }
+.eye { grid-area: eye; }
+.stage { grid-area: stage; }
+.findings { grid-area: findings; }
+.log {
+  grid-area: log;
+  scroll-margin-top: 24px; /* on a phone the bar has one line more when the log was changed */
+}
+.runs { grid-area: runs; }
+/* The same height for every step, so the log below doesn't hop up and down while the agent works */
+.stage[data-active] > section { min-height: 284px; }
+
+@media (width >= 64rem) {
+  .wall {
+    grid-template:
+      "eye stage" auto
+      "eye log" auto
+      "findings log" auto
+      "runs log" 1fr / minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .wall > .stage { margin-top: 0; }
+  /* Keeps looking at you while you read a long request */
+  .eye {
+    position: sticky;
+    top: 92px;
+    align-self: start;
+  }
+}
+@media (width >= 106rem) {
+  .wall {
+    grid-template:
+      "eye stage log" auto
+      "findings findings log" auto
+      "runs runs log" 1fr / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .wall > .log { margin-top: 0; }
+}
+
+/* It's your turn: the only colour left is yours */
+.wall[data-mood="asking"] :is(.findings, .log, .runs) { filter: grayscale(1); }

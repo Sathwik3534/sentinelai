@@ -1,9 +1,9 @@
-import { useState } from "react";
-import type { PendingRequest } from "@/lib/types";
+"use client";
 
-/** Shows anything unusual as its code, so no invisible or backwards text can hide what is really sent. */
-const showHidden = (text: string) =>
-  text.replace(/[^\x20-\x7e\n]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+import { useEffect, useId, useState } from "react";
+import Quote from "@/components/Quote";
+import { revealAll } from "@/lib/reveal";
+import type { PendingRequest } from "@/lib/types";
 
 export default function Approval({
   request,
@@ -12,34 +12,81 @@ export default function Approval({
   request: PendingRequest;
   decide: (approve: boolean) => Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
+  const title = useId();
+  const [seen, setSeen] = useState(false);
+  const [answered, setAnswered] = useState(false);
+  const sent = `${request.method} ${request.url}${request.body && `\n${request.content_type}\n\n${request.body}`}`;
+
+  // The request shows up on its own, so a click meant for something else could hit. The buttons only work once the
+  // window has been in front for a second, and that starts again whenever you come back from another window.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const back = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setSeen(true), 1000);
+    };
+    const away = () => {
+      clearTimeout(timer);
+      setSeen(false);
+    };
+    if (document.hasFocus()) back();
+    addEventListener("focus", back);
+    addEventListener("blur", away);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener("focus", back);
+      removeEventListener("blur", away);
+    };
+  }, []);
+
   const answer = async (approve: boolean) => {
-    setBusy(true);
+    setAnswered(true);
     await decide(approve);
-    setBusy(false);
+    setAnswered(false);
   };
+  const locked = !seen || answered;
 
   return (
-    <section role="alert" className="rounded-lg border-2 border-warn bg-panel p-5">
-      <h2 className="font-semibold text-warn">The agent needs your decision</h2>
-      <p className="mt-1 text-sm text-gray-400">This request can change something on the target. Exactly this will be sent:</p>
-      <pre className="mt-4 max-h-96 overflow-auto rounded border border-edge bg-ink p-4 text-sm wrap-anywhere whitespace-pre-wrap">
-        <b className="text-warn">{request.method}</b> {showHidden(request.url)}
-        {request.token && "\nwith a login token it got from the target"}
-        {request.body && `\n${request.content_type}\n\n${showHidden(request.body)}`}
-      </pre>
-      <p className="mt-4 text-sm">
-        <span className="text-gray-400">The agent&apos;s reason: </span>
-        {showHidden(request.why)}
+    <section aria-labelledby={title} className="plate border-2 border-you p-5 sm:p-6">
+      <h2 id={title} className="text-2xl">
+        May the agent send this?
+      </h2>
+      <p role="alert" className="mt-2">
+        It could change something on the target, so it waits for your yes or no.
       </p>
-      <div className="mt-5 flex flex-wrap gap-3">
-        <button disabled={busy} onClick={() => answer(true)} className="btn btn-main">
+      <p className="mt-4 mb-1.5 text-dim">Exactly this will be sent:</p>
+      {/* However long it is, all of it is shown, and the buttons come after the last line */}
+      <div className="[&_pre]:max-h-none">
+        <Quote block exact>
+          {sent}
+        </Quote>
+      </div>
+      {request.token && <p className="mt-2">A login token that the agent got from the target goes along with it.</p>}
+      {revealAll(sent) !== sent && (
+        <p className="mt-2">
+          Codes like \u&#123;430&#125; stand for characters that are invisible or easy to mix up. A long gap only shows
+          how long it is.
+        </p>
+      )}
+      <p className="mt-4 text-dim">The agent&apos;s reason, in its own words:</p>
+      <p className="my-1 overflow-clip leading-snug">
+        <Quote>{request.why}</Quote>
+      </p>
+      <p className="text-dim">It may have been tricked, so judge the request and not the reason.</p>
+      {/* Both weigh the same: the page must not push anybody to a yes */}
+      <div className="mt-5 mb-3 grid max-w-2xl grid-cols-2 gap-3">
+        <button aria-disabled={locked} onClick={() => locked || answer(true)} className="btn border-you py-3">
           Approve and send
         </button>
-        <button disabled={busy} onClick={() => answer(false)} className="btn">
+        <button aria-disabled={locked} onClick={() => locked || answer(false)} className="btn border-you py-3">
           Decline
         </button>
       </div>
+      <p className="text-dim">
+        {answered
+          ? "Passing on your answer."
+          : "If you decline, nothing is sent and the agent goes on without it."}
+      </p>
     </section>
   );
 }

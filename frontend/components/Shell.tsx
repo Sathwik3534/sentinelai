@@ -2,49 +2,73 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { Splash } from "@/app/page";
+import { useEffect, useState } from "react";
+import Eye from "@/components/Eye";
+import Mark from "@/components/Mark";
 import { useAuth } from "@/lib/auth";
 
 /** The frame around every page that needs a login. */
 export default function Shell({ children }: { children: React.ReactNode }) {
-  const { user, ready, logout } = useAuth();
+  const { user, ready, unreachable, logout } = useAuth();
   const router = useRouter();
+  const [stillIn, setStillIn] = useState(false);
 
   useEffect(() => {
     if (ready && !user) router.replace("/login");
   }, [ready, user, router]);
 
-  if (!ready || !user) return <Splash />;
+  if (!ready || !user) return <Splash trouble={!ready && unreachable} />;
 
   return (
-    <div className="min-h-screen">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-edge px-6 py-4">
-        <Link href="/dashboard" className="text-xs tracking-[0.3em] text-signal">
-          SENTINEL//AI
+    <>
+      <header className="flex items-center justify-between gap-6 border-b border-seam px-5 py-3.5 sm:px-8">
+        <Link href="/dashboard" className="flex items-center gap-3 font-loud text-lg font-bold">
+          <Mark /> SentinelAI
         </Link>
-        <div className="flex items-center gap-4 text-sm">
-          <span className="text-gray-400">{user.email}</span>
+        <div className="flex min-w-0 items-center gap-5">
+          <span className="truncate text-dim max-sm:hidden">{user.email}</span>
           <button
             onClick={async () => {
-              await logout();
-              router.replace("/login");
+              try {
+                await logout();
+                router.replace("/login");
+              } catch {
+                setStillIn(true);
+              }
             }}
-            className="cursor-pointer rounded border border-edge px-3 py-1 hover:border-alert hover:text-alert"
+            className="btn btn-guard shrink-0 px-3.5 py-1.5"
           >
             Sign out
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-6 py-10">{children}</main>
-    </div>
+      <main className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
+        <ErrorBox
+          message={stillIn ? "You're still signed in, because the server didn't answer. Try again in a moment." : null}
+        />
+        {children}
+      </main>
+    </>
+  );
+}
+
+function Splash({ trouble }: { trouble: boolean }) {
+  return (
+    <main className="grid min-h-dvh place-content-center justify-items-center gap-4 px-5 text-dim">
+      <Eye mood="asleep" className="h-40 w-96 max-w-full" />
+      {trouble ? (
+        <ErrorBox message="The server doesn't answer. Check that it's running. This page tries again every 2 seconds." />
+      ) : (
+        "Opening your session"
+      )}
+    </main>
   );
 }
 
 export function ErrorBox({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="my-4 rounded border border-alert/40 bg-alert/10 px-3 py-2 text-sm text-alert">
+    <p role="alert" className="my-5 border-l-4 border-guard bg-guard/10 px-4 py-3">
       {message}
     </p>
   );

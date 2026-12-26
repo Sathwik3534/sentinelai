@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  agentRules: false, // no generated instructions for AI tools in the repo
+  experimental: { agentUpgrade: false },
   async headers() {
     return [
       {

@@ -10,12 +10,15 @@ export type PendingRequest = {
   why: string;
 };
 
+export type Limits = { demo: boolean; max_steps: number; max_usd: number };
+
 export type Run = {
   id: string;
   status: "running" | "waiting" | "done" | "failed" | "stopped";
   demo: boolean;
   pending: PendingRequest | null;
   steps: number;
+  max_steps: number;
   cost: number;
   summary: string | null;
   started_at: string;
@@ -29,6 +32,12 @@ export type Finding = {
   evidence: string;
   steps: string;
   fix: string;
+};
+
+/** The list also says how each engagement is doing. */
+export type ListedEngagement = Engagement & {
+  status: Run["status"] | null; // of its newest run
+  findings: Partial<Record<Finding["severity"], number>>;
 };
 
 export type LogEntry = {
