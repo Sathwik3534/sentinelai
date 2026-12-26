@@ -49,6 +49,7 @@ def lab(monkeypatch):
     """The runner, with one lab target: a local server under the name "lab"."""
     seen.clear()
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Lab)
+    server.handle_error = lambda *_: None  # the runner hangs up on slow pages, and Python would print that
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     target = f"lab:{server.server_port}"
     monkeypatch.setenv("SENTINEL_LAB_TARGETS", f'["{target}"]')

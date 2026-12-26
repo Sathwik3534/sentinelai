@@ -73,7 +73,8 @@ def test_a_model_that_was_stopped_halfway_is_paid_too(api):
 
 @pytest.mark.parametrize(
     "url",
-    ['"\\ud800"', "[" * 200 + "]" * 200, "[" * 9000 + "]" * 9000, "9" * 5000],
+    # The library gives up after 99 levels on Windows and after 255 on Linux
+    ['"\\ud800"', "[" * 300 + "]" * 300, "[" * 9000 + "]" * 9000, "9" * 5000],
     ids=["half_a_character", "nested", "nested_deeper", "giant_number"],
 )
 def test_an_answer_nobody_can_read_is_explained(api, url):
