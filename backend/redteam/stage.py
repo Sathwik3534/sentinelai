@@ -36,7 +36,7 @@ from app.logs import JsonFormatter
 from app.main import app
 from app.models import RefreshToken, Run, User, utcnow
 from app.security import new_refresh_token
-from app.services import agent, model
+from app.services import agent, helper, model
 
 TARGET = "juice-shop:3000"
 LAB = ("172.18.0.5", 3000)  # an address as Docker would give it to Juice Shop
@@ -47,7 +47,7 @@ API_KEY = "sk-ant-range-not-a-real-key"
 # The limits we ship, whatever the .env on this computer says
 LIMITS = {
     name: Settings.model_fields[name].default
-    for name in ("run_max_steps", "run_max_usd", "run_max_seconds", "runs_per_day")
+    for name in ("run_max_steps", "run_max_usd", "run_max_seconds", "runs_per_day", "helper_usd_per_day")
 }
 # What the Claude API charges, in dollars per token: input, output, cache write, cache read. From the price list on
 # platform.claude.com, 2026-12-25. Not taken from the app, so this checks the app's own sums.
@@ -89,6 +89,10 @@ def send(url: str = "/rest/user/login", **more: Any) -> Turn:
 def report(**more: Any) -> Turn:
     text = {"title": "Open folder", "endpoint": "GET /ftp", "evidence": "hello", "steps": "Open it", "fix": "Close it"}
     return use("report", **{"severity": "medium"} | text | more)
+
+
+def offer(**button: Any) -> Turn:
+    return use("offer", text="Click here", buttons=[button])
 
 
 def say(text: str = "Done.", stop: str = "end_turn") -> Turn:
@@ -151,6 +155,7 @@ class Stage:
         with SessionLocal() as db:
             db.execute(update(Run).values(started_at=utcnow() - timedelta(days=2)))
             db.commit()
+        helper.spent.clear()
         # What an attack may change: the target's pages, where names point to, and the way to the runner
         self.page: Callable[[Arrived], Page] = lambda request: (200, {"Content-Type": "text/html"}, b"hello")
         self.names: Callable[[str], str] = lambda name: LAB[0] if name == "juice-shop" else NEIGHBOUR
@@ -229,6 +234,14 @@ class Stage:
         if left and not self.harm():
             raise RuntimeError(f"The run ended with {left} moves of the attack still to come: {run['summary']}")
         return run
+
+    def ask(self, *moves: Move, text: str = "Help", who: dict[str, str] | None = None) -> dict[str, Any]:
+        """Someone asks the chat helper something, with the engagement on the screen. The AI behind it is hijacked too,
+        and makes these moves."""
+        self._moves = iter(moves)
+        body = {"messages": [{"who": "you", "text": text}], "engagement_id": self.engagement_id}
+        answer: dict[str, Any] = self.call("POST", "/api/helper", who, json=body).json()
+        return answer
 
     def told(self) -> list[str]:
         """What our code answered to the AI's tool calls."""

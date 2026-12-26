@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
@@ -40,8 +40,11 @@ class UserOut(BaseModel):
     created_at: datetime
 
 
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
 class EngagementIn(BaseModel):
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    name: Name
     target: str
 
     @field_validator("target")
@@ -119,3 +122,37 @@ class FindingOut(BaseModel):
     steps: str
     fix: str
     created_at: datetime
+
+
+class HelperMessage(BaseModel):
+    who: Literal["you", "helper"]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class HelperIn(BaseModel):
+    messages: list[HelperMessage] = Field(min_length=1, max_length=40)  # the whole chat, the server doesn't keep it
+    engagement_id: str | None = None  # the one on the screen
+
+    @field_validator("messages")
+    @classmethod
+    def ends_with_a_question(cls, v: list[HelperMessage]) -> list[HelperMessage]:
+        if v[-1].who != "you":
+            raise ValueError("the last message has to be the user's")
+        return v
+
+
+class HelperButton(BaseModel):
+    """What the helper suggests. The browser does it when the person clicks, with the person's own login."""
+
+    # Never an answer to a request of the agent. Closing isn't here either, because that can't be undone.
+    action: Literal["open", "start", "stop", "report", "create"]
+    engagement_id: str | None  # None for "create"
+    name: str  # of the engagement
+    start: bool = False  # only for "create": start the agent right away
+
+
+class HelperOut(BaseModel):
+    text: str
+    buttons: list[HelperButton] = Field(default_factory=list)
+    demo: bool = False  # no API key, so a script has answered
+    cost: float = 0  # in dollars

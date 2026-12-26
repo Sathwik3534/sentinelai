@@ -15,7 +15,7 @@ class Base(DeclarativeBase):
     pass
 
 
-def _make_engine(url: str) -> Engine:
+def _make_engine(url: str, read_only: bool = False) -> Engine:
     if url.startswith("sqlite:///") and ":memory:" not in url:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(
@@ -32,6 +32,8 @@ def _make_engine(url: str) -> Engine:
             cur = dbapi_conn.cursor()
             cur.execute("PRAGMA foreign_keys=ON")
             cur.execute("PRAGMA journal_mode=WAL")
+            if read_only:
+                cur.execute("PRAGMA query_only=ON")
             cur.close()
 
     return engine
@@ -39,6 +41,8 @@ def _make_engine(url: str) -> Engine:
 
 engine = _make_engine(DatabaseSettings().database_url)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+# For the chat helper. It has connections of its own, on which SQLite refuses every change.
+read_only_engine = _make_engine(DatabaseSettings().database_url, read_only=True)
 
 
 def check_migrations() -> None:
@@ -56,3 +60,8 @@ def get_db() -> Generator[Session]:
         yield db
     finally:
         db.close()
+
+
+def get_read_only_db() -> Generator[Session]:
+    with Session(read_only_engine) as db:
+        yield db

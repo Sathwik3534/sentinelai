@@ -80,7 +80,43 @@ def test_a_model_that_was_stopped_halfway_is_paid_too(api):
 def test_an_answer_nobody_can_read_is_explained(api, url):
     # A hijacked model can write anything. This has to go back to the API and into the database in one piece.
     api(body=json.dumps(ANSWER, ensure_ascii=False).replace('"/é"', url))
-    with pytest.raises(RunFailed, match="can't be read"):
+    with pytest.raises(model.Unpriced, match="can't be read"):
+        model.ask(agent.SYSTEM, agent.TOOLS, QUESTION, last=False)
+
+
+def test_a_question_can_have_limits_of_its_own(api):
+    requests = api()
+    model.ask(agent.SYSTEM, agent.TOOLS, QUESTION, last=False)
+    model.ask(agent.SYSTEM, agent.TOOLS, QUESTION, last=False, max_tokens=4000, effort="low", timeout=20)
+    sent = [json.loads(request.content) for request in requests]
+    assert [(s["max_tokens"], s["output_config"]) for s in sent] == [
+        (16_000, {"effort": "medium"}),
+        (4000, {"effort": "low"}),
+    ]
+    assert [request.extensions["timeout"]["read"] for request in requests] == [300, 20]
+
+
+def test_a_question_never_costs_more_than_we_say(api):
+    # The worst case: both models answer at full length, nothing is in the cache, and every byte is a token of its own
+    question = [{"role": "user", "content": "ü" * 1000}]
+    size = sum(len(json.dumps(part, ensure_ascii=False).encode()) for part in (agent.SYSTEM, agent.TOOLS, question))
+    tokens = {"input_tokens": 0, "output_tokens": 4000}
+    tokens |= {"cache_creation_input_tokens": size, "cache_read_input_tokens": 0}
+    attempts = [{"type": "message", "model": m, **tokens} for m in ("claude-opus-5-6", "claude-opus-4-8")]
+    api(body={**ANSWER, "usage": {**tokens, "iterations": attempts}})
+    cost = model.ask(agent.SYSTEM, agent.TOOLS, question, last=False, max_tokens=4000).cost
+    at_most = model.most_it_can_cost(agent.SYSTEM, agent.TOOLS, question, 4000)
+    assert cost <= at_most < 1.2 * cost
+
+
+def test_a_lost_answer_may_have_cost_something(monkeypatch):
+    def too_slow(request):
+        raise httpx2.ReadTimeout("", request=request)
+
+    http = httpx2.Client(transport=httpx2.MockTransport(too_slow))
+    client = anthropic.Anthropic(api_key="sk-test", http_client=http, max_retries=0)
+    monkeypatch.setattr(model, "_client", lambda: client)
+    with pytest.raises(model.Unpriced, match="too long"):
         model.ask(agent.SYSTEM, agent.TOOLS, QUESTION, last=False)
 
 

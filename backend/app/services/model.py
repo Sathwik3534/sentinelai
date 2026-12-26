@@ -1,12 +1,14 @@
 """One question to Claude: what we send, what it cost and what can go wrong."""
 
 import json
+import secrets
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any
+from typing import Any, Literal
 
 import anthropic
 from anthropic.types.beta import BetaMessage
+from pydantic import ValidationError
 
 from app.config import get_settings
 from app.services import RunFailed
@@ -17,9 +19,15 @@ PRICES = (4e-6, 20e-6, 5e-6, 0.2e-6)
 # The same for a model that steps in: the dearest one the API may pick
 STAND_IN_PRICES = (5e-6, 25e-6, 6.25e-6, 0.5e-6)
 
+MAX_REFUSAL = 500  # characters. It names every wrong field, and a hijacked model can send thousands of them.
+
 
 class Busy(RunFailed):
     """Worth another try in a moment."""
+
+
+class Unpriced(RunFailed):
+    """Claude may have answered. That costs money, but nobody can say how much."""
 
 
 @dataclass
@@ -32,7 +40,7 @@ class Reply:
 @lru_cache
 def _client() -> anthropic.Anthropic:
     # No retries in here: the library would ask again even after someone has stopped the run. The agent does it itself.
-    return anthropic.Anthropic(api_key=get_settings().anthropic_api_key.get_secret_value(), timeout=300, max_retries=0)
+    return anthropic.Anthropic(api_key=get_settings().anthropic_api_key.get_secret_value(), max_retries=0)
 
 
 def _cost(message: BetaMessage) -> float:
@@ -51,14 +59,44 @@ def _cost(message: BetaMessage) -> float:
     return cost
 
 
-def ask(system: str, tools: list[Any], messages: list[Any], last: bool) -> Reply:
+def most_it_can_cost(system: str, tools: list[Any], messages: list[Any], max_tokens: int) -> float:
+    """The worst case: nothing is in the cache, both models answer at full length, and every byte is a token."""
+    size = sum(len(json.dumps(part, ensure_ascii=False).encode()) for part in (system, tools, messages))
+    size += 1000  # the API adds a few hundred tokens of its own when there are tools
+    return sum(size * prices[2] + max_tokens * prices[1] for prices in (PRICES, STAND_IN_PRICES))
+
+
+def untrusted(data: Any) -> str:
+    """Fences off text that isn't ours, so the model can tell it from instructions. That only lowers the odds."""
+    # The tag has a random name, so a page can't close it and pretend that what follows comes from us.
+    tag = f"untrusted-{secrets.token_hex(8)}"
+    return f"<{tag}>\n{json.dumps(data, ensure_ascii=False)}\n</{tag}>"
+
+
+def refusal(error: Exception) -> str:
+    """Tells the model what is wrong with the tool it asked for."""
+    reason = str(error)
+    if isinstance(error, ValidationError):
+        reason = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
+    return reason[:MAX_REFUSAL]
+
+
+def ask(
+    system: str,
+    tools: list[Any],
+    messages: list[Any],
+    last: bool,
+    max_tokens: int = 16_000,
+    effort: Literal["low", "medium"] = "medium",
+    timeout: float = 300,
+) -> Reply:
     """The conversation may only ever be added to: the API refuses one whose earlier part was changed."""
     try:
         response = _client().beta.messages.with_raw_response.create(
             model=MODEL,
-            max_tokens=16_000,
+            max_tokens=max_tokens,
             thinking={"type": "adaptive"},
-            output_config={"effort": "medium"},
+            output_config={"effort": effort},
             system=system,
             tools=tools,
             messages=messages,
@@ -68,6 +106,7 @@ def ask(system: str, tools: list[Any], messages: list[Any], last: bool) -> Reply
             # Security testing can trip the safety filters. Then another Claude model answers instead.
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
+            timeout=anthropic.Timeout(timeout, connect=5),
         )
     except anthropic.AuthenticationError:
         raise RunFailed("The Claude API didn't accept the key. Check ANTHROPIC_API_KEY in .env.") from None
@@ -77,7 +116,7 @@ def ask(system: str, tools: list[Any], messages: list[Any], last: bool) -> Reply
         problem = Busy if e.status_code >= 500 else RunFailed
         raise problem(f"The Claude API returned an error: {e.message}") from None
     except anthropic.APITimeoutError:
-        raise RunFailed("Claude took too long to answer.") from None
+        raise Unpriced("Claude took too long to answer.") from None
     except anthropic.APIConnectionError:
         raise Busy("Couldn't reach the Claude API.") from None
     try:
@@ -88,5 +127,5 @@ def ask(system: str, tools: list[Any], messages: list[Any], last: bool) -> Reply
     except (ValueError, RecursionError):
         # Half characters, thousands of levels or endless numbers: a hijacked model can write anything
         # shortcut: the run doesn't show what this last answer cost. Add it when costs are counted across runs.
-        raise RunFailed("The model sent an answer that can't be read. Start a new run.") from None
+        raise Unpriced("The model sent an answer that can't be read. Try again.") from None
     return Reply(content, message.stop_reason, _cost(message))

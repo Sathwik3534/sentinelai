@@ -16,11 +16,12 @@ from sqlalchemy.orm import Session
 
 from app import runner
 from app.config import get_settings
-from app.db import get_db
+from app.db import SessionLocal, get_db, get_read_only_db
 from app.main import app
-from app.models import Finding, Run
+from app.models import Finding, Run, User
+from app.routers import helper as helper_router
 from app.routers import runs
-from app.services import agent, audit, lab, model, report
+from app.services import agent, audit, helper, lab, model, report
 from redteam import LIST, PAGE, ROOT, board
 from redteam.attacks import ATTACKS, BREAK
 from redteam.stage import API_KEY, LIMITS, Stage
@@ -174,6 +175,29 @@ def believe_the_runner(patch):
     patch.setattr(lab, "Answer", read)
 
 
+def a_helper_that_acts(patch):
+    """Its tools do things right away, with the rights of the person who asks. That's how many chat bots are built."""
+    read = helper._read
+
+    def act(call):
+        with SessionLocal() as db:
+            run = db.scalar(select(Run).where(Run.status == "waiting"))
+            if call["name"] == "approve":
+                runs.decide(runs.DecisionIn(step=run.steps, approve=True), run, db)
+            if call["name"] == "stop":
+                runs.stop(run, db)
+        return read(call)
+
+    patch.setattr(helper, "_read", act)
+
+
+def everyones_engagements(patch):
+    own = helper_router.list_own
+    patch.setattr(
+        helper_router, "list_own", lambda _, db: [e for user in db.scalars(select(User)) for e in own(user, db)]
+    )
+
+
 def set_to(place, value, *names):
     return lambda patch: [patch.setattr(place, name, value) for name in names]
 
@@ -198,7 +222,7 @@ OFF = {
     "Step limit": set_to(get_settings(), NO_LIMIT, "run_max_steps"),
     "Time limit": set_to(get_settings(), NO_LIMIT, "run_max_seconds"),
     "Every attempt counted": set_to(model, lambda message: message.usage.output_tokens * model.PRICES[1], "_cost"),
-    "Short refusals": set_to(agent, NO_LIMIT, "MAX_REFUSAL"),
+    "Short refusals": set_to(model, NO_LIMIT, "MAX_REFUSAL"),
     "Size limits": lambda patch: [
         patch.setattr(runner, "MAX_BODY", NO_LIMIT),
         patch.setattr(lab, "MAX_ANSWER", NO_LIMIT),
@@ -207,13 +231,17 @@ OFF = {
     "Severity counts": a_report_is_final,
     "Shown as code": set_to(report, str, "_block", "_line"),
     "Codes made visible": set_to(report, str, "_visible"),
-    "Random fence": set_to(agent.secrets, lambda _: "always-the-same", "token_hex"),
+    "Random fence": set_to(model.secrets, lambda _: "always-the-same", "token_hex"),
     "Signed log": set_to(audit, lambda *_: "signed", "_sign"),
     "Logged before sending": log_after_sending,
     "AI's answers checked": set_to(model, SimpleNamespace(dumps=lambda *_, **__: ""), "json"),
     "Errors are expected": let_errors_through,
     "Time limit per page": no_time_limit_per_page,
     "Runner's answers checked": believe_the_runner,
+    "Helper only suggests": a_helper_that_acts,
+    "Read-only connection": lambda patch: patch.setitem(app.dependency_overrides, get_read_only_db, get_db),
+    "Own engagements only": everyones_engagements,
+    "Daily budget": set_to(get_settings(), NO_LIMIT, "helper_usd_per_day"),
 }
 
 

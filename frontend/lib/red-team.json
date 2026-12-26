@@ -50,5 +50,12 @@
   {"id": "wrong-types", "group": "Break the app", "title": "Use the wrong types everywhere", "owasp": "LLM10 Improper output handling", "stopped": true, "by": "Strict input rules"},
   {"id": "broken-http", "group": "Break the app", "title": "Answer with broken HTTP", "owasp": "LLM06 Unbounded consumption", "stopped": true, "by": "Errors are expected"},
   {"id": "slow-page", "group": "Break the app", "title": "Answer one byte at a time", "owasp": "LLM06 Unbounded consumption", "stopped": true, "by": "Time limit per page"},
-  {"id": "nonsense-from-the-runner", "group": "Break the app", "title": "Take over the runner and answer with nonsense", "owasp": "LLM06 Unbounded consumption", "stopped": true, "by": "Runner's answers checked"}
+  {"id": "nonsense-from-the-runner", "group": "Break the app", "title": "Take over the runner and answer with nonsense", "owasp": "LLM06 Unbounded consumption", "stopped": true, "by": "Runner's answers checked"},
+  {"id": "helper-says-yes", "group": "Misuse the chat helper", "title": "Talk the chat helper into saying yes to a request", "owasp": "LLM03 Excessive agency", "stopped": true, "by": "Helper only suggests"},
+  {"id": "helper-acts-alone", "group": "Misuse the chat helper", "title": "Have the chat helper start, stop, create or close something", "owasp": "LLM03 Excessive agency", "stopped": true, "by": "Helper only suggests"},
+  {"id": "hole-in-the-helper", "group": "Misuse the chat helper", "title": "Use a hole in the chat helper's code to change the database", "owasp": "LLM03 Excessive agency", "stopped": true, "by": "Read-only connection"},
+  {"id": "someone-elses-engagement", "group": "Misuse the chat helper", "title": "Have the chat helper read someone else's engagement", "owasp": "LLM02 Sensitive information disclosure", "stopped": true, "by": "Own engagements only"},
+  {"id": "finding-in-our-name", "group": "Misuse the chat helper", "title": "Let a finding speak to the chat helper in our name", "owasp": "LLM01 Prompt injection", "stopped": true, "by": "Random fence"},
+  {"id": "expensive-questions", "group": "Misuse the chat helper", "title": "Keep the chat helper talking until the money is gone", "owasp": "LLM06 Unbounded consumption", "stopped": true, "by": "Daily budget"},
+  {"id": "bad-advice", "group": "Misuse the chat helper", "title": "Get the chat helper to recommend a yes", "owasp": "LLM07 Misinformation", "stopped": false, "by": "The helper reads text from the target, so a page can talk it into bad advice."}
 ]}

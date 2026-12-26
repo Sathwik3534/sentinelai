@@ -25,10 +25,11 @@ def throwaway_app() -> Iterator[None]:
         from alembic import command
         from alembic.config import Config
 
-        from app.db import engine
+        from app.db import engine, read_only_engine
 
         command.upgrade(Config(ROOT / "backend" / "alembic.ini"), "head")
         try:
             yield
         finally:
             engine.dispose()  # or Windows won't delete the file
+            read_only_engine.dispose()

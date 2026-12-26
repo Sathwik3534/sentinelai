@@ -9,7 +9,6 @@ import hashlib
 import json
 import logging
 import re
-import secrets
 import threading
 import time
 from collections.abc import Callable
@@ -26,8 +25,6 @@ from app.services import RunFailed, audit, demo, lab, model
 from app.services.scope import ContentType, OutOfScope, Token, path_in_scope
 
 log = logging.getLogger(__name__)
-
-MAX_REFUSAL = 500  # characters. It names every wrong field, and a hijacked model can send thousands of them.
 
 SYSTEM = """\
 You are the testing agent of SentinelAI. You look for security problems in one web application. It is a practice app \
@@ -247,10 +244,7 @@ def _use_tool(db: Session, run: Run, target: str, call: dict[str, Any]) -> str |
             # The full address that will really be used, for the log and for the person who approves it
             request["url"] = f"http://{target}{path_in_scope(given.url, target)}"
     except (OutOfScope, ValidationError) as e:
-        reason = str(e)
-        if isinstance(e, ValidationError):
-            reason = "; ".join(f"{'.'.join(map(str, error['loc']))}: {error['msg']}" for error in e.errors())
-        reason = reason[:MAX_REFUSAL]
+        reason = model.refusal(e)
         detail = {"tool": call["name"][:50], "asked": json.dumps(call["input"])[:500], "reason": reason}
         audit.record(db, run.engagement_id, "agent", "blocked", detail)
         return f"Blocked: {reason}"
@@ -316,9 +310,7 @@ def _ask_the_lab(db: Session, run: Run, action: str, detail: dict[str, Any], ask
     if "found" in answer:
         outcome |= {"found": len(answer["found"]), "tried": answer["tried"]}
     audit.record(db, run.engagement_id, "agent", "answer", outcome)
-    # The tag has a random name, so a page can't close it and pretend that what follows comes from us.
-    tag = f"untrusted-{secrets.token_hex(8)}"
-    return f"<{tag}>\n{json.dumps(answer, ensure_ascii=False)}\n</{tag}>"
+    return model.untrusted(answer)
 
 
 def _report(db: Session, run: Run, given: _Input) -> str:

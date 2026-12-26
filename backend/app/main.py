@@ -14,7 +14,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from app.config import get_settings
 from app.db import check_migrations
 from app.logs import configure_logging, request_id
-from app.routers import auth, engagements, health, runs
+from app.routers import auth, engagements, health, helper, runs
 from app.services import agent
 
 configure_logging()
@@ -87,3 +87,4 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(engagements.router)
 app.include_router(runs.router)
+app.include_router(helper.router)

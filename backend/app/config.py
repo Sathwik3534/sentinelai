@@ -57,6 +57,9 @@ class Settings(DatabaseSettings, LabSettings):
     run_max_seconds: int = 15 * 60  # waiting for a person doesn't count
     runs_per_day: int = 20  # of all users together
 
+    # What the chat helper may spend in 24 hours, for all users together. It never asks Claude if it could go over this.
+    helper_usd_per_day: float = 2.0
+
     @field_validator("jwt_secret", "audit_key")
     @classmethod
     def reject_placeholder_secret(cls, v: str) -> str:
