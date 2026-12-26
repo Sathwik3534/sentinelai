@@ -245,7 +245,10 @@ def _use_tool(db: Session, run: Run, target: str, call: dict[str, Any]) -> str |
             request["url"] = f"http://{target}{path_in_scope(given.url, target)}"
     except (OutOfScope, ValidationError) as e:
         reason = model.refusal(e)
-        detail = {"tool": call["name"][:50], "asked": json.dumps(call["input"])[:500], "reason": reason}
+        asked = call["input"]  # whatever the model wrote, so it may not even be a dict
+        if isinstance(asked, dict) and "token" in asked:
+            asked = asked | {"token": "(hidden)"}
+        detail = {"tool": call["name"][:50], "asked": json.dumps(asked)[:500], "reason": reason}
         audit.record(db, run.engagement_id, "agent", "blocked", detail)
         return f"Blocked: {reason}"
 

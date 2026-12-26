@@ -381,6 +381,18 @@ def test_a_login_token_has_to_come_from_the_target(session):
     assert [job["token"] for _, job in session.sent] == ["", "eyJ.real/one"]
 
 
+def test_a_login_token_never_ends_up_in_the_log(session):
+    session.answer = {**session.answer, "body": '{"token": "eyJ.secret"}'}
+    session.start(
+        use("fetch", url="/", why="x"),
+        use("fetch", url="/me", why="x", token="eyJ.secret"),
+        use("fetch", url="http://evil.example/", why="x", token="eyJ.secret"),
+        say("ok"),
+    )
+    assert session.log().count("request") == 2 and "blocked" in session.log()
+    assert "eyJ.secret" not in str(session.get("/audit"))
+
+
 def test_a_refusal_stays_short(session):
     # It names every wrong field, and the model pays for reading that
     session.start(use("fetch", **{f"field{n}": 0 for n in range(2000)}), say("ok"))
