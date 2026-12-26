@@ -273,3 +273,15 @@ A review by hand found one more: after a sign-out, the old token went on working
 - A program that can be tricked and acts with someone else's rights is called a confused deputy. The cure isn't a smarter program, it's fewer rights.
 - Three things together leak data: something private, text from a stranger, and a way out. The helper needs the first two, so the third had to go.
 - What code can't stop has to be said out loud. The helper can still give bad advice, so the page says that below the chat.
+
+## Day 39: 2026-12-26 · A license
+
+**What:** SentinelAI is under the MIT license now. Everyone may use and change it, as long as the license text stays in it.
+
+**Why:** Public doesn't mean free to use. Without a license, people may read the code here and not much more.
+
+**Checked first:** There are no code files, fonts or pictures from other projects in this repository, and no package that the app needs forbids it.
+
+**Learned:**
+- Every package has a license too. Almost all of mine are MIT, BSD, Apache or similar, and those mostly want to be named.
+- One image library that comes with Next.js is LGPL. Using it is fine, because it stays a separate part that anyone can swap. Whoever changes that library and passes it on has to share the change.

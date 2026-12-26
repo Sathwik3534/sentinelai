@@ -54,7 +54,7 @@ Each task ends with passing checks, a DEVLOG entry, and a PR.
 - [ ] Day 37: Nonce-based CSP, persistent rate limiter, close remaining trade-offs from README (CSP done, packages and images pinned by hash)
 - [x] Day 38: README glow-up: demo GIF, architecture diagram, badges, quickstart; the whole interface rebuilt in a cybercore look
 - [x] Extra: chat helper that explains the app, looks things up and prepares the next step, but can't act by itself
-- [ ] Day 39: Docs: SECURITY.md, CONTRIBUTING.md, issue templates, license (all but the license, which is the owner's choice)
+- [x] Day 39: Docs: SECURITY.md, CONTRIBUTING.md, issue templates, MIT license
 - [ ] Day 40: Release v1.0.0: tag, changelog, GitHub release
 - [ ] Day 41: Launch: LinkedIn post + write-up of the security design
 - [ ] Day 42: Resume v1 + first 3–5 tailored job applications (then 3–5 every week until the end)
