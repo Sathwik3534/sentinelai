@@ -40,8 +40,8 @@ Sathwik supervises and learns. For every task:
 
 - `backend/`: FastAPI, SQLAlchemy 2, SQLite, PyJWT, argon2-cffi. Python 3.13.
 - `frontend/`: Next.js 16 (App Router), TypeScript strict, Tailwind 4. `/api/*` is proxied to the backend by `app/api/[...path]/route.ts`.
-- `docker-compose.yml`: migrate, backend, runner, frontend, juice-shop, juice-door. `lab` network is internal (no egress), and only the runner and Juice Shop's forwarder share it with Juice Shop.
-- Agent: `app/services/agent.py` (loop, tools, limits), `app/runner.py` (sends requests, own container), `app/services/scope.py` (what may be sent), `app/services/demo.py` (script used without an API key).
+- `docker-compose.yml`: migrate, backend, runner, frontend, juice-shop, juice-door. `lab` network is internal (no egress), and only the runner and the door share it with Juice Shop.
+- Agent: `app/services/agent.py` (loop, tools, limits), `app/runner.py` (sends requests, own container), `app/door.py` (opens Juice Shop in the browser, own container), `app/services/scope.py` (what may be sent), `app/services/demo.py` (script used without an API key).
 
 ## Commands
 
@@ -58,6 +58,11 @@ cd backend && for f in requirements requirements-dev; do uv pip compile $f.in --
 # base images (once a month, a pinned image gets no security fixes): put the new hash into the Dockerfile
 docker buildx imagetools inspect python:3.13-slim --format '{{.Manifest.Digest}}'   # and node:22-alpine
 
+# attack our own controls (no Docker, no key). After a change that alters a result: --write updates docs/RED_TEAM.md and the start page
+cd backend && python -m redteam
+# score the agent, needs the running app. Writes docs/SCORE.md. Restarts Juice Shop, so progress in it is lost
+cd backend && python -m evals --reset-lab
+
 # frontend
 cd frontend && npm run lint && npm run typecheck && npm test && npm run build
 cd frontend && npm run dev
@@ -71,6 +76,8 @@ docker compose up --build
 - Backend: routers in `app/routers/`, business logic in `app/services/`, schemas in `app/schemas.py` (split when large). Tests mirror modules in `tests/`.
 - Database: every change to `app/models.py` needs a migration. Read the generated file before committing it: Alembic sees a renamed column as drop + add, which deletes its data.
 - Frontend: authed calls go through `useAuth().api`. Never store tokens in localStorage.
-- Agent: nothing important may depend on the model behaving. A new tool needs a scope check, a log entry and a hijacked-model test. If it can change something on the target, it needs approval.
+- Agent: nothing important may depend on the model behaving. A new tool needs a scope check, a log entry and an attack in `redteam/attacks.py`. If it can change something on the target, it needs approval. The stop button is checked before every single request.
+- Look: colours say who acts (green: you, blue: agent, red: guard) and are never decoration. Text from the model or the target only appears through `<Quote>`, in the machine typeface. No `style` attributes, the CSP blocks them.
+- Words on a page are claims. Only promise what a test proves, and update README, THREAT_MODEL and the start page when that changes.
 - Commits: Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `ci:`, `sec:`).
 - Branch per task: `day-XX-short-name`, merged via PR (good GitHub history).

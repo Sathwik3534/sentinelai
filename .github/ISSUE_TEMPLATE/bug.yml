@@ -1,0 +1,32 @@
+name: Something is broken
+description: The app doesn't do what it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Is it a security problem? Then please don't post it here. Use **Security → Report a vulnerability** instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else see it?
+      placeholder: |
+        1. Start everything with docker compose up --build
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: What do the logs say?
+      description: "`docker compose logs backend runner`. They hold no passwords or tokens, but have a look before you post them."
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: System, browser and commit

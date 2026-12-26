@@ -15,7 +15,7 @@ Each task ends with passing checks, a DEVLOG entry, and a PR.
 
 ## Week 2 (Dec 27–Jan 2): Engagements + scope engine
 - [x] Day 8: Engagement model + CRUD API (owner-only access, IDOR tests)
-- [x] Day 9: Scope engine: allowlist of hosts/ports, DNS resolution checks, block private/metadata IPs not in scope (SSRF-safe)
+- [x] Day 9: Scope engine: allowlist of hosts/ports, DNS resolution checks, only private addresses, so no internet, localhost or cloud metadata (SSRF-safe)
 - [x] Day 10: Scope engine tests: DNS rebinding, IP encodings (`0x7f.1`, `2130706433`), redirects out of scope
 - [x] Day 11: Audit log: append-only, hash-chained entries (tamper-evident)
 - [x] Day 12: Frontend: engagements list + create form + detail page
@@ -25,14 +25,14 @@ Each task ends with passing checks, a DEVLOG entry, and a PR.
 ## Week 3 (Jan 3–9): Agent core
 - [x] Day 15: Claude API client wrapper: retries, timeouts, token accounting
 - [x] Day 16: Tool registry: typed tool schemas, every call passes through the scope engine
-- [x] Day 17: Agent loop: plan → tool call → observe, with step/token/time budgets
+- [x] Day 17: Agent loop: plan → tool call → observe, with limits for steps, dollars and time
 - [x] Day 18: Runs persisted to DB (resume, inspect every step)
 - [x] Day 19: Live agent steps in the UI (refreshes every 2 seconds instead of SSE, which is simpler)
-- [x] Day 20: Run view UI: timeline of thoughts, tool calls, results
+- [x] Day 20: Run view UI: timeline of reasons, tool calls, results
 - [ ] Day 21: Review + buffer
 
 ## Week 4 (Jan 10–16): Tools, sandbox, human-in-the-loop
-- [x] Day 22: Sandbox first: tools run in a throwaway container on `lab` network only, resource limits; remove Juice Shop's internet route
+- [x] Day 22: Sandbox first: tools run in a locked-down container on the `lab` network only, resource limits; remove Juice Shop's internet route
 - [x] Day 23: Tool: HTTP probe that returns all headers for the agent to judge
 - [x] Day 24: Tool: directory/endpoint discovery (rate-limited wordlist)
 - [x] Day 25: Approval gate: risky tools pause the run until the user approves in UI
@@ -45,25 +45,25 @@ Each task ends with passing checks, a DEVLOG entry, and a PR.
 - [x] Day 30: Agent records findings via a tool; dedupe logic
 - [x] Day 31: Findings UI, worst first (no filters yet)
 - [x] Day 32: Report export (Markdown; PDF through any Markdown viewer)
-- [ ] Day 33: Eval harness: score the agent against known Juice Shop challenges
-- [ ] Day 34: Eval results table in README (real numbers)
+- [x] Day 33: Eval harness: score the agent against 13 holes that Juice Shop really has (`python -m evals`)
+- [x] Day 34: Eval results in the README and `docs/SCORE.md` (demo script: 3 of 13; Claude needs an API key)
 - [ ] Day 35: Review + buffer
 
 ## Week 6 (Jan 24–30): Ship it
 - [x] Day 36: Self-audit: Semgrep, Bandit, npm audit, ZAP baseline scan against SentinelAI itself; fix findings
-- [ ] Day 37: Nonce-based CSP, persistent rate limiter, close remaining trade-offs from README (CSP done)
-- [ ] Day 38: README glow-up: demo GIF, architecture diagram, badges, quickstart under 2 minutes
-- [ ] Day 39: Docs: SECURITY.md, CONTRIBUTING.md, issue templates, license
+- [ ] Day 37: Nonce-based CSP, persistent rate limiter, close remaining trade-offs from README (CSP done, packages and images pinned by hash)
+- [x] Day 38: README glow-up: demo GIF, architecture diagram, badges, quickstart; the whole interface rebuilt in a cybercore look
+- [ ] Day 39: Docs: SECURITY.md, CONTRIBUTING.md, issue templates, license (all but the license, which is the owner's choice)
 - [ ] Day 40: Release v1.0.0: tag, changelog, GitHub release
 - [ ] Day 41: Launch: LinkedIn post + write-up of the security design
 - [ ] Day 42: Resume v1 + first 3–5 tailored job applications (then 3–5 every week until the end)
 
 ## Week 7 (Jan 31–Feb 6): Red-team your own agent
-- [ ] Day 43: Map SentinelAI to the current OWASP Top 10 for LLM Apps: risk, control, test, gap
+- [x] Day 43: Map SentinelAI to the OWASP Top 10 for LLM Applications 2026: risk, control, test, gap (`docs/RED_TEAM.md`)
 - [ ] Day 44: Prompt-injection attack suite with a measured success rate
-- [ ] Day 45: Assume the model is hijacked: scope escape and approval-bypass attacks
-- [ ] Day 46: Unsafe output (XSS through findings) and runaway-cost attacks
-- [ ] Day 47: Fix the gaps; publish before/after numbers
+- [x] Day 45: Assume the model is hijacked: scope escape and approval-bypass attacks
+- [x] Day 46: Unsafe output (XSS through findings) and runaway-cost attacks
+- [x] Day 47: Fix the gaps; publish before/after numbers (24 of 52 attacks got through, now 11)
 - [ ] Day 48: Write-up 1: "Red-teaming my own pentest agent"
 - [ ] Day 49: Review + quiz
 
