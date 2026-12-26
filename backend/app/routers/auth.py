@@ -85,6 +85,14 @@ def _revoke_family(db: Session, family_id: str) -> None:
     )
 
 
+def _end_login(db: Session, raw_token: str | None) -> None:
+    """Ends the login that this cookie belongs to, if there is one."""
+    if raw_token:
+        family = select(RefreshToken.family_id).where(RefreshToken.token_hash == hash_refresh_token(raw_token))
+        if family_id := db.scalar(family):
+            _revoke_family(db, family_id)
+
+
 def _reuse_detected(db: Session, family_id: str) -> JSONResponse:
     """A rotated token was used again, so someone has a stolen copy. Kill the whole login session."""
     log.warning("stolen refresh token", extra={"fields": {"family_id": family_id}})
@@ -112,7 +120,13 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)) 
 
 
 @router.post("/login", response_model=TokenOut)
-def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)) -> TokenOut:
+def login(
+    body: LoginIn,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    sentinel_rt: str | None = Cookie(default=None, alias=_settings.refresh_cookie_name),
+) -> TokenOut:
     ip = _client_ip(request)
     email_key = f"email:{body.email}"
     ip_key = f"ip:{ip}"
@@ -134,6 +148,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(body.password)
 
+    _end_login(db, sentinel_rt)  # the new cookie replaces this one, so signing out couldn't end that login any more
     raw, session = _issue_refresh(db, user.id, family_id=_uuid(), user_agent=request.headers.get("user-agent"))
     db.commit()
     log.info("login ok", extra={"fields": {"user_id": user.id, "ip": ip}})
@@ -198,11 +213,8 @@ def logout(
     db: Session = Depends(get_db),
     sentinel_rt: str | None = Cookie(default=None, alias=_settings.refresh_cookie_name),
 ) -> Response:
-    if sentinel_rt:
-        rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(sentinel_rt)))
-        if rt is not None:
-            _revoke_family(db, rt.family_id)
-            db.commit()
+    _end_login(db, sentinel_rt)
+    db.commit()
     _clear_refresh_cookie(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response

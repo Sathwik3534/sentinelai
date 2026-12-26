@@ -48,6 +48,12 @@ def test_login_sets_hardened_cookie(client, registered):
     assert "path=/api/auth" in cookie
 
 
+def test_login_ends_the_one_it_replaces(client, registered):
+    # The new cookie takes the place of the old one, so signing out couldn't end the old login any more
+    first, second = (login(client).json()["access_token"] for _ in range(2))
+    assert [client.get("/api/auth/me", headers=bearer(token)).status_code for token in (first, second)] == [401, 200]
+
+
 def test_login_same_error_for_unknown_user_and_wrong_password(client, registered):
     a = login(client, password="wrong-password-123")
     b = login(client, email="nobody@example.com")
@@ -195,7 +201,9 @@ def test_logout_kills_refresh(client, registered):
 
 
 def test_logout_ends_the_access_token_at_once(client, registered):
-    other_device, old = (login(client).json()["access_token"] for _ in range(2))
+    other_device = login(client).json()["access_token"]
+    client.cookies.clear()
+    old = login(client).json()["access_token"]
     refreshed = client.post("/api/auth/refresh", headers=CSRF).json()["access_token"]  # of the second login
     assert client.post("/api/auth/logout", headers=CSRF).status_code == 204
     for token, status in ((old, 401), (refreshed, 401), (other_device, 200)):

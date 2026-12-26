@@ -57,6 +57,7 @@ def sign_in(client, email):
     """Creates an account and returns the headers for its requests."""
     client.post("/api/auth/register", json={"email": email, "password": PASSWORD})
     token = client.post("/api/auth/login", json={"email": email, "password": PASSWORD}).json()["access_token"]
+    client.cookies.clear()  # everyone has a browser of their own
     return {"Authorization": f"Bearer {token}"}
 
 
