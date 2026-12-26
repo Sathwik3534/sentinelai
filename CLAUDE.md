@@ -53,6 +53,11 @@ cd backend && alembic upgrade head   # before the first run, and whenever there 
 cd backend && alembic revision --autogenerate -m "what changed"   # after editing app/models.py
 cd backend && uvicorn app.main:app --reload --port 8000   # needs SENTINEL_JWT_SECRET, SENTINEL_AUDIT_KEY, SENTINEL_COOKIE_SECURE=false
 
+# Python packages: change the version in requirements.in or requirements-dev.in, then write the lock files with their hashes
+cd backend && for f in requirements requirements-dev; do uv pip compile $f.in --universal --python-version 3.13 --generate-hashes -o $f.txt; done
+# base images (once a month, a pinned image gets no security fixes): put the new hash into the Dockerfile
+docker buildx imagetools inspect python:3.13-slim --format '{{.Manifest.Digest}}'   # and node:22-alpine
+
 # frontend
 cd frontend && npm run lint && npm run typecheck && npm test && npm run build
 cd frontend && npm run dev
