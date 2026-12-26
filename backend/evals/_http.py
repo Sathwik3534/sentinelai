@@ -2,8 +2,6 @@
 
 import http.client
 import json
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -13,9 +11,9 @@ LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 def loopback_only(url: str) -> str:
     """Raises unless the URL points at this machine. The app and Juice Shop both live here; nothing else is in scope."""
-    host = (urlsplit(url).hostname or "").lower()
-    if host not in LOOPBACK:
-        raise ValueError(f"{url!r} is not a loopback address; the eval only runs against a local lab")
+    parts = urlsplit(url)
+    if parts.scheme != "http" or parts.hostname not in LOOPBACK:
+        raise ValueError(f"{url!r} is not an http:// loopback address; the eval only runs against a local lab")
     return url
 
 
@@ -33,19 +31,21 @@ class Http:
     """Blocking HTTP with a short timeout. Sends the path exactly as given, so %2500 and the like reach the target."""
 
     def __init__(self, base: str, timeout: float = 30) -> None:
-        self.base = loopback_only(base).rstrip("/")
+        parts = urlsplit(loopback_only(base))
+        self.host, self.port = parts.hostname or "", parts.port
         self.timeout = timeout
 
     def request(self, method: str, path: str, body: str | None = None, headers: dict[str, str] | None = None) -> Resp:
-        data = body.encode() if body is not None else None
-        req = urllib.request.Request(self.base + path, data=data, method=method)  # noqa: S310 (loopback only)
-        for name, value in (headers or {}).items():
-            req.add_header(name, value)
+        # Not urllib: it follows redirects and uses the system's proxy. Either one would take us to another host.
+        connection = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310 (loopback only, checked above)
-                return Resp(resp.status, _read(resp), dict(resp.headers.items()))
-        except urllib.error.HTTPError as e:
-            return Resp(e.code, _read(e), dict(e.headers.items()))
+            data = body.encode() if body is not None else None
+            # "close", because Juice Shop announces more than it sends on /ftp. Otherwise we'd wait for the rest.
+            connection.request(method, path, data, {"Connection": "close", **(headers or {})})
+            resp = connection.getresponse()
+            return Resp(resp.status, _read(resp), dict(resp.headers.items()))
+        finally:
+            connection.close()
 
 
 def _read(resp: Any) -> str:
