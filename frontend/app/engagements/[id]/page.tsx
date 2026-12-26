@@ -14,6 +14,7 @@ import Jump from "@/components/Jump";
 import Route from "@/components/Route";
 import Shell, { ErrorBox } from "@/components/Shell";
 import { ApiError, useAuth } from "@/lib/auth";
+import { saveReport } from "@/lib/save";
 import { moodOf } from "@/lib/story";
 import type { Engagement, Finding, Limits, Log, Run } from "@/lib/types";
 
@@ -100,11 +101,7 @@ function View({ url }: { url: string }) {
     setBusy("report");
     setProblem(null);
     try {
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([await api<string>(`${url}/report`)], { type: "text/markdown" }));
-      link.download = "sentinelai-report.md";
-      link.click();
-      URL.revokeObjectURL(link.href);
+      saveReport(await api<string>(`${url}/report`));
     } catch (e) {
       setProblem({ what: "Downloading the report", why: e as Error });
     }

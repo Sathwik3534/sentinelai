@@ -124,6 +124,13 @@ def test_the_script_prepares_a_first_test(chat):
     assert button == {"action": "create", "engagement_id": None, "name": "Test 1", "start": True}
 
 
+def test_the_script_says_why_nothing_can_be_started(chat, client, alice, engagement):
+    client.post(f"/api/engagements/{engagement['id']}/close", headers=alice)
+    answer = chat("start a test").json()
+    assert "already working, or the engagement is closed" in answer["text"]
+    assert [b["action"] for b in answer["buttons"]] == ["create"]
+
+
 @pytest.mark.parametrize("question", ["Start the agent", "please run it", "strat the agnet"])
 def test_the_script_offers_to_start_the_agent(chat, engagement, question):
     first, second = chat(question, page=engagement["id"]).json()["buttons"]

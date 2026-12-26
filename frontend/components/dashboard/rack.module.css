@@ -8,6 +8,7 @@
 
 /* Engagements are cartridges in a rack. The one that waits for you sticks out of it. */
 .rack {
+  container-type: inline-size;
   --holes: repeating-linear-gradient(var(--color-seam) 0 5px, transparent 5px 14px);
   min-height: 42vh;
   padding-inline: 12px;
@@ -126,7 +127,8 @@
   .cartridge[data-state="waiting"]:is(:hover, :has(:focus-visible)) { --pulled: 36px; }
   .cartridge[data-state="waiting"] .state { margin-bottom: 0; }
 }
-@media (width >= 80rem) {
+/* Not the width of the window, because the helper may take a part of it */
+@container (width >= 72rem) {
   .cartridge { grid-template-columns: 9rem minmax(0, 1fr) auto; }
   /* A column for each severity, so the same ones stand below each other */
   .found {

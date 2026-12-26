@@ -49,3 +49,13 @@ export type LogEntry = {
 };
 
 export type Log = { broken_at: number | null; events: LogEntry[] };
+
+/** What the helper suggests. Nothing happens until someone clicks on it, see Suggestion.tsx. */
+export type HelperButton = {
+  action: "open" | "start" | "stop" | "report" | "create";
+  engagement_id: string | null;
+  name: string;
+  start: boolean; // only for "create": start the agent right away
+};
+
+export type HelperAnswer = { text: string; buttons: HelperButton[]; demo: boolean; cost: number };

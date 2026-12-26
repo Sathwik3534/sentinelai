@@ -10,7 +10,7 @@ export default function Quote({ children, block, exact }: { children: string; bl
   const text = (exact ? revealAll : reveal)(children);
   if (!block)
     return (
-      <span role="blockquote" className="font-mono text-[.82em] font-stretch-semi-condensed wrap-anywhere">
+      <span className="quote font-mono text-[.82em] font-stretch-semi-condensed wrap-anywhere">
         {text}
       </span>
     );

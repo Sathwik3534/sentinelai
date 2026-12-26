@@ -26,7 +26,7 @@ main:has(> .room) {
 @media (width >= 40rem) and (height >= 32rem) {
   html:has(.room) { scroll-padding-top: 96px; }
   .notice {
-    right: 32px;
+    right: calc(32px + var(--dock, 0px)); /* beside the helper, not under it */
     left: auto;
     width: 420px;
   }

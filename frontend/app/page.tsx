@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Eye from "@/components/Eye";
+import helper from "@/components/helper/helper.module.css";
 import Jump from "@/components/Jump";
 import Attacks from "@/components/landing/Attacks";
 import EnterApp from "@/components/landing/EnterApp";
@@ -127,6 +128,18 @@ export default function Home() {
               </li>
             ))}
           </ol>
+          <div className="plate mt-14 grid items-center gap-x-12 gap-y-5 p-6 sm:p-8 lg:grid-cols-[3fr_2fr] lg:pr-5.5">
+            <h3 className="flex items-center gap-6 text-3xl font-extrabold sm:text-5xl">
+              <span className={`${helper.speaker} [zoom:3]`} /> The helper explains
+            </h3>
+            <div className="max-w-[52ch] text-lg text-balance">
+              <p>
+                Ask it what the agent is doing or what a request could change. It looks things up and suggests the next
+                step.
+              </p>
+              <p className="text-dim">It can&apos;t do that step itself, and it has no button for your yes.</p>
+            </div>
+          </div>
         </Section>
 
         <Section

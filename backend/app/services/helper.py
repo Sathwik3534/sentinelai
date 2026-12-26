@@ -212,9 +212,7 @@ def _start(here: list[Own], so_far: int) -> tuple[str, list[HelperButton]]:
     buttons = [_button("start", e) for e in here if "start" in _possible(e)][:2]
     text = "One click and the agent starts. It opens pages on its own, and asks you before it sends anything else."
     if here and not buttons:
-        text = (
-            "The agent can't start here: it's already working, or you closed the engagement. You can create a new one."
-        )
+        text = "The agent is already working, or the engagement is closed. You can create a new one."
     return text, [*buttons, _new(so_far)]
 
 

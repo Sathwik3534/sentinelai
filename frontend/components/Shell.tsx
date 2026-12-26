@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Eye from "@/components/Eye";
+import { AskHelper } from "@/components/helper/Helper";
 import Mark from "@/components/Mark";
 import { useAuth } from "@/lib/auth";
 
@@ -23,10 +24,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     <>
       <header className="flex items-center justify-between gap-6 border-b border-seam px-5 py-3.5 sm:px-8">
         <Link href="/dashboard" className="flex items-center gap-3 font-loud text-lg font-bold">
-          <Mark /> SentinelAI
+          <Mark /> <span className="max-[26rem]:sr-only">SentinelAI</span>
         </Link>
-        <div className="flex min-w-0 items-center gap-5">
-          <span className="truncate text-dim max-sm:hidden">{user.email}</span>
+        <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+          <span className="truncate text-dim max-md:hidden">{user.email}</span>
+          <AskHelper />
           <button
             onClick={async () => {
               try {
