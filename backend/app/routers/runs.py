@@ -10,7 +10,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import Engagement, Finding, Run, User, utcnow
 from app.routers.engagements import own_engagement
-from app.schemas import DecisionIn, FindingOut, RunOut
+from app.schemas import DecisionIn, FindingOut, LimitsOut, RunOut
 from app.services import agent, audit, report
 
 router = APIRouter(prefix="/api", tags=["runs"])
@@ -22,6 +22,13 @@ def own_run(run_id: str, user: User = Depends(get_current_user), db: Session = D
     if run is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     return run
+
+
+@router.get("/limits")
+def limits(_: User = Depends(get_current_user)) -> LimitsOut:
+    """So people know what a run can cost before they start one."""
+    s = get_settings()
+    return LimitsOut(demo=not s.anthropic_api_key.get_secret_value(), max_steps=s.run_max_steps, max_usd=s.run_max_usd)
 
 
 @router.post("/engagements/{engagement_id}/runs", response_model=RunOut, status_code=status.HTTP_201_CREATED)

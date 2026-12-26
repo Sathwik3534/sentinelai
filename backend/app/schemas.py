@@ -97,6 +97,12 @@ class RunOut(BaseModel):
     finished_at: datetime | None
 
 
+class LimitsOut(BaseModel):
+    demo: bool  # no API key, so the free demo script does the testing
+    max_steps: int
+    max_usd: float
+
+
 class DecisionIn(BaseModel):
     step: int = Field(ge=0, le=1000)  # the run's `steps` when the person saw the request
     approve: bool

@@ -1,6 +1,8 @@
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import event
 
+from app.config import get_settings
 from app.db import SessionLocal, engine
 from app.main import app
 from app.models import Finding, Run
@@ -108,3 +110,10 @@ def test_a_longer_list_takes_no_more_queries(client, alice, add):
         assert needed() == for_one
     finally:
         event.remove(engine, "before_cursor_execute", note)
+
+
+def test_people_know_what_a_run_can_cost_before_they_start_one(client, alice, monkeypatch):
+    free = client.get("/api/limits", headers=alice).json()
+    assert free == {"demo": True, "max_steps": 30, "max_usd": 1.0}
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", SecretStr("sk-test"))
+    assert client.get("/api/limits", headers=alice).json()["demo"] is False
