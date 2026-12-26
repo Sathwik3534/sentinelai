@@ -100,6 +100,7 @@ def test_a_run_from_start_to_finish(session):
     run = session.start(use("fetch", url="/ftp", why="Look"), use("report", **FINDING), say("One problem found."))
     assert (run["status"], run["summary"], run["steps"]) == ("done", "One problem found.", 3)
     assert run["cost"] == pytest.approx(0.03)
+    assert run["max_steps"] == 30
     [(path, job)] = session.sent
     assert path == "/request"
     assert (job["target"], job["method"], job["url"]) == (TARGET, "GET", f"http://{TARGET}/ftp")

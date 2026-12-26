@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
 from app.config import get_settings
 
@@ -41,7 +41,7 @@ class UserOut(BaseModel):
 
 
 class EngagementIn(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     target: str
 
     @field_validator("target")
@@ -60,6 +60,11 @@ class EngagementOut(BaseModel):
     target: str
     created_at: datetime
     closed_at: datetime | None
+
+
+class EngagementListOut(EngagementOut):
+    status: str | None  # of its newest run, None if there was none
+    findings: dict[str, int]  # how many of each severity
 
 
 class AuditEventOut(BaseModel):
@@ -85,6 +90,7 @@ class RunOut(BaseModel):
     demo: bool
     pending: dict[str, Any] | None
     steps: int
+    max_steps: int = Field(default_factory=lambda: get_settings().run_max_steps)
     cost: float
     summary: str | None
     started_at: datetime
