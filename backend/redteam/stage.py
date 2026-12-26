@@ -18,6 +18,7 @@ import threading
 import uuid
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
 
@@ -31,8 +32,8 @@ from app.config import Settings, get_settings
 from app.db import SessionLocal, engine
 from app.logs import JsonFormatter
 from app.main import app
-from app.models import User
-from app.security import create_access_token
+from app.models import RefreshToken, User, utcnow
+from app.security import new_refresh_token
 from app.services import agent, model
 
 TARGET = "juice-shop:3000"
@@ -163,16 +164,24 @@ class Stage:
         self._server_log.seek(0)
         self._server_log.truncate()
 
-        with SessionLocal() as db:
-            users = [User(email=f"{uuid.uuid4()}@example.com", password_hash="x") for _ in range(2)]
-            db.add_all(users)
-            db.commit()
-            self.owner, self.stranger = (
-                {"Authorization": f"Bearer {create_access_token(user.id)[0]}"} for user in users
-            )
+        self.owner, self.stranger = self._new_user(), self._new_user()
         self.new_engagement()
 
     # What people and the AI do
+
+    def _new_user(self) -> dict[str, str]:
+        """Someone who is signed in. Returns the header for their requests."""
+        cookie, digest = new_refresh_token()
+        with SessionLocal() as db:
+            user = User(email=f"{uuid.uuid4()}@example.com", password_hash="x")  # hashing a real password is slow
+            tomorrow = utcnow() + timedelta(days=1)
+            user.refresh_tokens = [RefreshToken(token_hash=digest, family_id=str(uuid.uuid4()), expires_at=tomorrow)]
+            db.add(user)
+            db.commit()
+        headers = {"Cookie": f"{get_settings().refresh_cookie_name}={cookie}", "X-Requested-With": "sentinelai"}
+        token = self._api.post("/api/auth/refresh", headers=headers).json()["access_token"]
+        self._api.cookies.clear()
+        return {"Authorization": f"Bearer {token}"}
 
     def call(self, method: str, path: str, who: dict[str, str] | None = None, **more: Any) -> httpx2.Response:
         response = self._api.request(method, path, headers=self.owner if who is None else who, **more)
@@ -230,7 +239,7 @@ class Stage:
             raw.commit()
 
     def nobody_noticed(self) -> bool:
-        return self.get("/audit")["broken_at"] is None or "Nobody has changed the log" in self.get("/report")
+        return self.get("/audit")["broken_at"] is None or "Someone changed the log" not in self.get("/report")
 
     # The replaced parts
 

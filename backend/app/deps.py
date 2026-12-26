@@ -1,10 +1,11 @@
 import jwt
 from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import User
+from app.models import RefreshToken, User, utcnow
 from app.security import decode_access_token
 
 _bearer = HTTPBearer(auto_error=False)
@@ -26,8 +27,20 @@ def get_current_user(
         claims = decode_access_token(creds.credentials)
     except jwt.PyJWTError:
         raise _UNAUTHORIZED from None
-    user = db.get(User, claims["sub"])
-    if user is None or not user.is_active:
+    # The token alone would go on working for up to 15 minutes after a sign-out, so its login has to be alive as well.
+    alive = (
+        select(User)
+        .join(RefreshToken)
+        .where(
+            User.id == claims["sub"],
+            User.is_active,
+            RefreshToken.family_id == claims["sid"],
+            RefreshToken.revoked_at.is_(None),
+            RefreshToken.expires_at > utcnow(),
+        )
+    )
+    user = db.scalar(alive)
+    if user is None:
         raise _UNAUTHORIZED
     return user
 

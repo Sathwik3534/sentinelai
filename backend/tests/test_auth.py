@@ -90,6 +90,22 @@ def test_rejects_token_signed_with_other_key(client, registered):
     assert client.get("/api/auth/me", headers=bearer(forged)).status_code == 401
 
 
+def test_rejects_token_without_a_session(client, registered):
+    s = get_settings()
+    claims = jwt.decode(login(client).json()["access_token"], options={"verify_signature": False})
+    del claims["sid"]
+    without = jwt.encode(claims, s.jwt_secret, algorithm="HS256")
+    assert client.get("/api/auth/me", headers=bearer(without)).status_code == 401
+
+
+def test_a_session_of_someone_else_does_not_count(client, registered, mallory):
+    s = get_settings()
+    mine = jwt.decode(login(client).json()["access_token"], options={"verify_signature": False})
+    theirs = jwt.decode(mallory["Authorization"].split()[1], options={"verify_signature": False})
+    mixed = jwt.encode(mine | {"sid": theirs["sid"]}, s.jwt_secret, algorithm="HS256")
+    assert client.get("/api/auth/me", headers=bearer(mixed)).status_code == 401
+
+
 def test_rejects_expired_token(client, registered):
     s = get_settings()
     token = login(client).json()["access_token"]
@@ -122,7 +138,8 @@ def test_refresh_reuse_revokes_whole_family(client, registered):
     stolen = client.cookies.get("sentinel_rt")
 
     # Legit user refreshes; `stolen` is now rotated out.
-    assert client.post("/api/auth/refresh", headers=CSRF).status_code == 200
+    fresh = client.post("/api/auth/refresh", headers=CSRF)
+    assert fresh.status_code == 200
     legit = client.cookies.get("sentinel_rt")
 
     # Attacker replays the old token -> reuse detected.
@@ -130,10 +147,17 @@ def test_refresh_reuse_revokes_whole_family(client, registered):
     client.cookies.set("sentinel_rt", stolen, path="/api/auth")
     assert client.post("/api/auth/refresh", headers=CSRF).status_code == 401
 
-    # The legit user's current token died with the family.
+    # The legit user's current token died with the family, and so did every access token from it.
     client.cookies.clear()
     client.cookies.set("sentinel_rt", legit, path="/api/auth")
     assert client.post("/api/auth/refresh", headers=CSRF).status_code == 401
+    assert client.get("/api/auth/me", headers=bearer(fresh.json()["access_token"])).status_code == 401
+
+
+def test_refresh_keeps_the_older_access_token_alive(client, registered):
+    older = login(client).json()["access_token"]
+    client.post("/api/auth/refresh", headers=CSRF)
+    assert client.get("/api/auth/me", headers=bearer(older)).status_code == 200  # a request may be on its way with it
 
 
 def test_refresh_expired(client, registered):
@@ -170,16 +194,25 @@ def test_logout_kills_refresh(client, registered):
     assert client.post("/api/auth/refresh", headers=CSRF).status_code == 401
 
 
+def test_logout_ends_the_access_token_at_once(client, registered):
+    other_device, old = (login(client).json()["access_token"] for _ in range(2))
+    refreshed = client.post("/api/auth/refresh", headers=CSRF).json()["access_token"]  # of the second login
+    assert client.post("/api/auth/logout", headers=CSRF).status_code == 204
+    for token, status in ((old, 401), (refreshed, 401), (other_device, 200)):
+        assert client.get("/api/auth/me", headers=bearer(token)).status_code == status
+
+
 def test_logout_all_kills_every_session(client, registered):
     from fastapi.testclient import TestClient
 
     from app.main import app
 
     other = TestClient(app, base_url="http://localhost")  # second device
-    login(other)
+    others = login(other).json()["access_token"]
     token = login(client).json()["access_token"]
     assert client.post("/api/auth/logout-all", headers=bearer(token)).status_code == 204
     assert other.post("/api/auth/refresh", headers=CSRF).status_code == 401
+    assert [client.get("/api/auth/me", headers=bearer(t)).status_code for t in (token, others)] == [401, 401]
 
 
 def test_security_headers(client):

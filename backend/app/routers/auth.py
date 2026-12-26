@@ -134,11 +134,11 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(body.password)
 
-    raw, _ = _issue_refresh(db, user.id, family_id=_uuid(), user_agent=request.headers.get("user-agent"))
+    raw, session = _issue_refresh(db, user.id, family_id=_uuid(), user_agent=request.headers.get("user-agent"))
     db.commit()
     log.info("login ok", extra={"fields": {"user_id": user.id, "ip": ip}})
 
-    access, ttl = create_access_token(user.id)
+    access, ttl = create_access_token(user.id, session.family_id)
     _set_refresh_cookie(response, raw)
     return TokenOut(access_token=access, expires_in=ttl)
 
@@ -187,7 +187,7 @@ def refresh(
         return _reuse_detected(db, family_id)
     db.commit()
 
-    access, ttl = create_access_token(user.id)
+    access, ttl = create_access_token(user.id, current.family_id)
     _set_refresh_cookie(response, raw)
     return TokenOut(access_token=access, expires_in=ttl)
 
