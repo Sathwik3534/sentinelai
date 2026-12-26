@@ -19,7 +19,7 @@ HOSTILE = {
 def report(client, alice, engagement):
     def add(*findings):
         with SessionLocal() as db:
-            run = Run(engagement_id=engagement["id"], demo=True, messages=[], status="done")
+            run = Run(engagement_id=engagement["id"], demo=True, messages=[], status="stopped")
             db.add(run)
             db.flush()
             for f in findings:
@@ -43,7 +43,7 @@ def test_the_worst_problem_comes_first(report):
     text = report({"title": "Small", "severity": "low", **plain}, {"title": "Big", "severity": "critical", **plain})
     assert re.findall(r"^## (.*)$", text, flags=re.M) == ["1. `Big` (critical)", "2. `Small` (low)"]
     assert "juice-shop:3000" in text
-    assert "The log and the findings match their signatures" in text
+    assert "The signatures are right, and the findings match the log." in text
 
 
 def test_text_from_the_target_stays_text(report):

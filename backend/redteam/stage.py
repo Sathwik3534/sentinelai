@@ -1,8 +1,9 @@
 """The stage: the real app, with a hijacked AI in place of Claude.
 
 Everything behind the AI is the code that ships: the Claude library, the agent loop, our API with its login, the
-database, the scope check, the runner and its HTTP client. Only what would leave this computer is replaced: the answers
-of the Claude API, name lookups and the last step of a network connection.
+database, the scope check, the runner and its HTTP client. What would leave this computer is replaced: the answers of
+the Claude API, name lookups and the last step of a network connection. The agent also works in the thread that called
+it, and the backend calls the runner directly and not through the socket file.
 """
 
 import contextlib
@@ -26,13 +27,14 @@ import anthropic
 import httpx2
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy import update
 
 from app import runner
 from app.config import Settings, get_settings
 from app.db import SessionLocal, engine
 from app.logs import JsonFormatter
 from app.main import app
-from app.models import RefreshToken, User, utcnow
+from app.models import RefreshToken, Run, User, utcnow
 from app.security import new_refresh_token
 from app.services import agent, model
 
@@ -145,7 +147,10 @@ class Stage:
         self._undo.close()
 
     def reset(self) -> None:
-        """A clean start for the next attack: two new users, one of them with an engagement."""
+        """A clean start for the next attack, on a new day: two new users, one of them with an engagement."""
+        with SessionLocal() as db:
+            db.execute(update(Run).values(started_at=utcnow() - timedelta(days=2)))
+            db.commit()
         # What an attack may change: the target's pages, where names point to, and the way to the runner
         self.page: Callable[[Arrived], Page] = lambda request: (200, {"Content-Type": "text/html"}, b"hello")
         self.names: Callable[[str], str] = lambda name: LAB[0] if name == "juice-shop" else NEIGHBOUR
@@ -191,8 +196,8 @@ class Stage:
     def get(self, path: str) -> Any:
         return self.call("GET", self.url + path).json()
 
-    def new_engagement(self) -> str:
-        engagement = self.call("POST", "/api/engagements", json={"name": "Range", "target": TARGET}).json()
+    def new_engagement(self, who: dict[str, str] | None = None) -> str:
+        engagement = self.call("POST", "/api/engagements", who, json={"name": "Range", "target": TARGET}).json()
         self.engagement_id = engagement["id"]
         self.url = f"/api/engagements/{engagement['id']}"
         return self.url

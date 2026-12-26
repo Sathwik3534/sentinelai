@@ -41,9 +41,9 @@ def _line(text: str) -> str:
 
 
 def write(engagement: Engagement, findings: list[Finding], broken_at: int | None) -> str:
-    log = "The log and the findings match their signatures."
+    log = "The signatures are right, and the findings match the log."
     if broken_at is not None:
-        log = f"Someone changed the log or the findings! Entry {broken_at} is the first that doesn't match."
+        log = f"Someone changed the log or what it describes! Entry {broken_at} is the first that doesn't match."
     parts = [
         f"# Security test of {engagement.target}",
         f"Engagement: {_line(engagement.name)}  \nWritten: {utcnow():%Y-%m-%d %H:%M} UTC  \nAudit log: {log}",

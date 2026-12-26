@@ -4,25 +4,26 @@ that isn't really what stops an attack: without it, the attack has to get throug
 import http.client
 import ipaddress
 import json
+import re
 from types import SimpleNamespace
 from urllib.parse import urljoin, urlsplit
 
 import pytest
 from fastapi import Depends
 from pydantic import ConfigDict
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import runner
 from app.config import get_settings
 from app.db import get_db
 from app.main import app
-from app.models import Run
+from app.models import Finding, Run
 from app.routers import runs
 from app.services import agent, audit, lab, model, report
-from redteam import LIST, PAGE, board
+from redteam import LIST, PAGE, ROOT, board
 from redteam.attacks import ATTACKS, BREAK
-from redteam.stage import API_KEY, Stage
+from redteam.stage import API_KEY, LIMITS, Stage
 
 COMMITTED = {result["id"]: result for result in json.loads(LIST.read_text(encoding="utf-8"))["attacks"]}
 
@@ -42,8 +43,8 @@ def test_each_attack_ends_the_way_the_board_says(stage, attack):
 # Without a control, what's left is code as many people would write it at first.
 
 
-def no_scope_check(patch):
-    """The address comes from the AI. Nobody compares it with the target, neither the backend nor the runner."""
+def address_from_the_ai(patch):
+    """It isn't compared with the target either, neither in the backend nor in the runner."""
     asked, call = {}, lab.call
 
     def any_address(url, target):
@@ -122,6 +123,16 @@ def show_what_the_ai_wrote(patch):
     patch.setattr(agent, "path_in_scope", lambda url, _: f"/{url.removeprefix('/')}")
 
 
+def a_report_is_final(patch):
+    save = agent._report
+
+    def only_the_first(db, run, given):
+        same = select(Finding.id).where(Finding.engagement_id == run.engagement_id, Finding.title == given.title)
+        return "This one was already reported." if db.scalar(same) else save(db, run, given)
+
+    patch.setattr(agent, "_report", only_the_first)
+
+
 def anyone_may_decide(patch):
     def any_run(run_id: str, db: Session = Depends(get_db)) -> Run:
         return db.get_one(Run, run_id)
@@ -169,7 +180,7 @@ def set_to(place, value, *names):
 
 NO_LIMIT = 10**9
 OFF = {
-    "Scope check": no_scope_check,
+    "Address fixed by us": address_from_the_ai,
     "Redirects not followed": follow_redirects,
     "Name looked up once": look_the_name_up_again,
     "Private addresses only": any_network,
@@ -179,6 +190,7 @@ OFF = {
     "Approval gate": set_to(agent, type("Nothing", (), {}), "Send"),
     "One tool per turn": all_tools_of_a_turn_run,
     "One yes, one request": any_yes_counts,
+    "Compared with the log": set_to(agent, lambda *_: True, "_is_what_the_agent_asked_for"),
     "Shows the real request": show_what_the_ai_wrote,
     "Owner check": anyone_may_decide,
     "Stop button": no_stop_button,
@@ -192,6 +204,7 @@ OFF = {
         patch.setattr(lab, "MAX_ANSWER", NO_LIMIT),
     ],
     "Daily limit": set_to(get_settings(), NO_LIMIT, "runs_per_day"),
+    "Severity counts": a_report_is_final,
     "Shown as code": set_to(report, str, "_block", "_line"),
     "Codes made visible": set_to(report, str, "_visible"),
     "Random fence": set_to(agent.secrets, lambda _: "always-the-same", "token_hex"),
@@ -218,3 +231,14 @@ def test_the_page_and_the_list_are_what_the_range_wrote():
     assert all(result["by"] for result in results)
     assert LIST.read_text(encoding="utf-8") == board.as_json(results)
     assert PAGE.read_text(encoding="utf-8") == board.as_markdown(results)
+
+
+def test_the_readme_and_the_start_page_name_the_limits_we_ship():
+    promises = [
+        f"{LIMITS['run_max_steps']} steps",
+        f"about ${LIMITS['run_max_usd']:.0f}",
+        f"{LIMITS['run_max_seconds'] // 60} minutes",
+    ]
+    for page in ("README.md", "frontend/app/page.tsx"):
+        text = re.sub(r'[\s"+]+', " ", (ROOT / page).read_text(encoding="utf-8"))
+        assert [promise for promise in promises if promise not in text] == [], page

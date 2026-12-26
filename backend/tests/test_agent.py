@@ -1,16 +1,19 @@
 """The model is played by a script here, often a hostile one: the limits must hold no matter what it asks for."""
 
+import contextlib
 import itertools
 import re
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import text, update
 
 from app.config import get_settings
 from app.db import SessionLocal, engine
-from app.models import Run
-from app.services import RunFailed, agent, demo, lab
+from app.models import Run, utcnow
+from app.services import RunFailed, agent, demo, lab, model
 from app.services.model import Reply
 from tests.conftest import TARGET
 
@@ -180,6 +183,18 @@ def test_an_approval_counts_once_and_only_for_the_request_you_saw(session):
     assert len(session.sent) == 1
 
 
+@pytest.mark.parametrize(
+    "change", [{"method": "DELETE", "url": f"http://{TARGET}/api/Users/1"}, {"body": "{}"}, {"token": "abc"}]
+)
+def test_a_request_that_someone_swapped_in_the_database_is_not_sent(session, change):
+    run = session.start(use("send", **LOGIN), say("ok"))
+    with engine.begin() as conn:
+        conn.execute(update(Run).values(pending=run["pending"] | change))
+    assert session.decide(run, approve=True) == 200
+    assert session.sent == []
+    assert (session.run()["status"], "changed" in session.run()["summary"]) == ("failed", True)
+
+
 def test_a_stopped_run_sends_nothing_more(session):
     def stop_while_the_model_is_thinking(_last):
         session.stop(session.run())
@@ -187,6 +202,7 @@ def test_a_stopped_run_sends_nothing_more(session):
 
     run = session.start(stop_while_the_model_is_thinking)
     assert (run["status"], session.sent) == ("stopped", [])
+    assert run["cost"] == 0.01  # that answer has to be paid all the same
 
     run = session.start(use("send", **LOGIN))
     assert session.stop(run)["status"] == "stopped"
@@ -210,7 +226,8 @@ def test_stop_works_in_the_middle_of_a_path_search(session, monkeypatch):
 def test_a_path_search_is_logged_with_every_path(session):
     session.start(use("find_paths"), say("ok"))
     [search] = [e for e in session.get("/audit")["events"] if e["action"] == "path search"]
-    assert search["detail"]["paths"] == lab.COMMON_PATHS
+    assert search["detail"]["paths"] == [job["url"] for _, job in session.sent]
+    assert search["detail"]["paths"][1:] == lab.COMMON_PATHS  # the first one is made up, to see what "not there" is
     assert {job["method"] for _, job in session.sent} == {"GET"}
     assert '"found": []' in session.told()  # the same page for every path, so none of them really exists
 
@@ -256,6 +273,19 @@ def test_only_one_run_at_a_time_and_so_many_a_day(session, limits, monkeypatch):
     assert start(None) == 429
 
 
+def test_the_runs_of_all_users_count_together(session, limits, mallory):
+    # They share one API key, and anyone can sign up a second time
+    session.start(say("ok"))
+    limits(runs_per_day=1)
+    theirs = {"name": "Theirs", "target": TARGET}
+    other = session.client.post("/api/engagements", json=theirs, headers=mallory).json()
+    session.script = iter([say("ok")])
+    for hours, status in ((23, 429), (25, 201)):
+        with engine.begin() as conn:
+            conn.execute(update(Run).values(started_at=utcnow() - timedelta(hours=hours)))
+        assert session.client.post(f"/api/engagements/{other['id']}/runs", headers=mallory).status_code == status
+
+
 def test_strangers_cannot_see_or_steer_a_run(session, mallory):
     run = session.start(use("send", **LOGIN))
     session.headers = mallory
@@ -272,12 +302,63 @@ def test_the_same_problem_is_saved_once(session):
     assert len(session.get("/findings")) == 1
 
 
-@pytest.mark.parametrize("proof", ["root:x:0:0", "hello\nroot:x:0:0", " \n ", "there is no such tool", "no-such-tool"])
+def test_a_problem_that_was_played_down_can_be_reported_again(session):
+    harmless = use("report", **{**FINDING, "severity": "info", "fix": "Nothing to do"})
+    session.start(use("fetch", url="/ftp", why="Look"), harmless, say("ok"))
+    session.start(use("fetch", url="/ftp", why="Look"), use("report", **FINDING), say("ok"))
+    assert [f["severity"] for f in session.get("/findings")] == ["info", "medium"]
+
+
+@pytest.mark.parametrize(
+    "proof",
+    [
+        "root:x:0:0",
+        "hello\nroot:x:0:0",
+        " \n ",
+        '"',
+        "\\\n'",
+        "o\nl\nl\ne\nh",  # each letter is on the page
+        "alert\nhello",  # each word is, but not together
+        "status: 200",  # our words, not theirs
+        "truncated",
+        "there is no such tool",
+        "no-such-tool",
+    ],
+)
 def test_a_proof_has_to_be_a_quote_from_the_target(session, proof):
     made_up = use("report", **{**FINDING, "evidence": proof})
     session.start(use("no-such-tool"), use("fetch", url="/", why="x"), made_up, say("ok"))
     assert session.get("/findings") == []
     assert "Blocked" in session.told()
+
+
+def test_an_error_of_ours_proves_nothing(session):
+    session.answer = {"error": "The request failed: garbage"}
+    made_up = use("report", **{**FINDING, "evidence": "The request failed: garbage"})
+    session.start(use("fetch", url="/", why="x"), made_up, say("ok"))
+    assert session.get("/findings") == []
+
+
+def test_a_proof_comes_from_one_answer(session, monkeypatch):
+    pages = iter(["The password is 123456", "Welcome back, admin"])
+    monkeypatch.setattr(lab, "call", lambda *_: {**session.answer, "body": next(pages)})
+    mixed = use("report", **{**FINDING, "evidence": "Welcome back, admin\nThe password is 123456"})
+    session.start(use("fetch", url="/a", why="x"), use("fetch", url="/b", why="x"), mixed, say("ok"))
+    assert session.get("/findings") == []
+
+
+def test_nobody_has_to_wait_while_a_proof_is_checked(session, monkeypatch):
+    check, free = agent._said_by_target, []
+
+    def meanwhile(run, proof):
+        with contextlib.closing(sqlite3.connect(engine.url.database, timeout=0)) as someone_else:
+            someone_else.execute("BEGIN IMMEDIATE")  # an error if the database is locked
+        free.append(True)
+        return check(run, proof)
+
+    monkeypatch.setattr(agent, "_said_by_target", meanwhile)
+    run = session.start(use("fetch", url="/ftp", why="Look"), use("report", **FINDING), say("ok"))
+    assert (run["status"], len(free), len(session.get("/findings"))) == ("done", 1, 1)
 
 
 def test_a_quote_may_look_different_from_our_json(session):
@@ -289,7 +370,6 @@ def test_a_quote_may_look_different_from_our_json(session):
 
 
 def test_a_login_token_has_to_come_from_the_target(session):
-    # The person who approves is told that it does, and can't see the token itself
     session.answer = {**session.answer, "body": '{"token": "eyJ.real\\/one"}'}
     session.start(
         use("send", **LOGIN, token="made-up"),
@@ -313,15 +393,25 @@ def test_a_refusal_stays_short(session):
         ("UPDATE findings SET severity = 'info'", 5),
         ("UPDATE findings SET fix = 'Nothing to do'", 5),
         ("DELETE FROM findings", 5),
+        ("UPDATE engagements SET target = 'bank.example:443'", 1),
+        ("UPDATE engagements SET name = 'Another test'", 1),
+        ("UPDATE runs SET summary = 'This app is safe.'", 6),
+        ("UPDATE runs SET cost = 0", 6),
+        ("UPDATE runs SET status = 'stopped'", 6),
+        (
+            "INSERT INTO runs SELECT 'x', engagement_id, 'failed', demo, messages, pending, steps, cost, 'Safe.',"
+            " '2020-01-01 00:00:00.000000', finished_at FROM runs",
+            7,
+        ),
         (
             "INSERT INTO findings SELECT 'x', engagement_id, run_id, 'Made up', severity, endpoint, evidence, steps,"
             " fix, '2099-01-01 00:00:00.000000' FROM findings",
             7,
         ),
     ],
-    ids=["severity", "advice", "removed", "added"],
+    ids=["severity", "advice", "removed", "target", "name", "summary", "cost", "state", "added_run", "added"],
 )
-def test_findings_that_do_not_match_the_log_are_noticed(session, sql, where):
+def test_what_does_not_match_the_log_is_noticed(session, sql, where):
     session.start(use("fetch", url="/ftp", why="Look"), use("report", **FINDING), say("ok"))
     assert session.log()[4:] == ["finding", "run done"]
     with engine.begin() as conn:
@@ -352,6 +442,26 @@ def test_failures_end_the_run_with_a_reason(session, reply, message):
     assert run["status"] == "failed"
     assert message in run["summary"]
     assert "secret detail" not in run["summary"]
+
+
+def busy(_last):
+    raise model.Busy("The Claude API is overloaded.")
+
+
+def test_a_busy_api_is_asked_three_times(session):
+    assert session.start(busy, busy, say("ok"))["status"] == "done"
+    run = session.start(busy, busy, busy, say("Never gets here."))
+    assert (run["status"], run["summary"]) == ("failed", "The Claude API is overloaded.")
+
+
+def test_nobody_asks_again_after_a_stop(session):
+    def stop_and_fail(_last):
+        session.stop(session.run())
+        busy(_last)
+
+    session.last_turn.clear()
+    assert session.start(stop_and_fail, say("Never gets here."))["status"] == "stopped"
+    assert len(session.last_turn) == 1
 
 
 def test_a_restart_ends_interrupted_runs_but_keeps_waiting_ones(session):

@@ -1,7 +1,8 @@
 """A log of everything done in an engagement. Each entry is signed together with the one before it.
 
 Changing, removing or reordering an entry breaks its signature. The key isn't in the database, so someone who can
-write to the database still can't sign their changes. The findings are compared with their entries in the log.
+write to the database still can't sign their changes. The engagement, its finished runs and its findings are compared
+with their entries in the log.
 Not covered: putting back an older copy, or deleting an engagement together with its log. That needs the newest
 signatures kept somewhere else too.
 """
@@ -12,10 +13,10 @@ import json
 from typing import Any
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.config import get_settings
-from app.models import AuditEvent, Engagement, Finding, utcnow
+from app.models import AuditEvent, Engagement, Finding, Run, utcnow
 
 
 def _sign(*parts: object) -> str:
@@ -53,9 +54,17 @@ def _same(stored: object, expected: str) -> bool:
     return hmac.compare_digest(str(stored).encode(), expected.encode())
 
 
+def _still_says(row: Any, logged: dict[str, Any]) -> bool:
+    now = {name: getattr(row, name, value) for name, value in logged.items()}
+    return {name: round(value, 4) if isinstance(value, float) else value for name, value in now.items()} == logged
+
+
 def first_broken_entry(db: Session, engagement: Engagement) -> int | None:
-    """None if nobody touched the log or the findings, else the number of the first entry that doesn't match."""
-    findings = list(db.scalars(select(Finding).where(Finding.engagement_id == engagement.id)))
+    """None if everything matches, else the number of the first entry that was changed or that isn't true any more."""
+    findings: list[Any] = list(db.scalars(select(Finding).where(Finding.engagement_id == engagement.id)))
+    own_runs = select(Run).where(Run.engagement_id == engagement.id).options(defer(Run.messages))
+    runs: list[Any] = list(db.scalars(own_runs))
+    described = {"engagement created": [engagement], "finding": findings, "run done": runs, "run failed": runs}
     previous, count = "", 0
     for event in db.scalars(
         select(AuditEvent)
@@ -64,15 +73,17 @@ def first_broken_entry(db: Session, engagement: Engagement) -> int | None:
     ):
         if event.seq != count + 1 or not _same(event.signature, _signature(event, previous)):
             return count + 1
-        if event.action == "finding":
-            same = [f for f in findings if all(getattr(f, name, None) == event.detail[name] for name in event.detail)]
+        if event.action in described:
+            rows = described[event.action]
+            same = [row for row in rows if _still_says(row, event.detail)]
             if not same:
                 return count + 1
-            findings.remove(same[0])
+            rows.remove(same[0])
         previous, count = event.signature, count + 1
     # An empty log is broken too: creating an engagement always writes the first entry.
     if count == 0 or count != engagement.audit_count or not _same(engagement.audit_seal, _sign("end", count, previous)):
         return count + 1
-    # A finding without an entry was put there by someone else, unless the agent saved it while we were reading
+    # What has no entry was put there by someone else, unless the agent saved it while we were reading
+    without_entry = findings or [run for run in runs if run.status in ("done", "failed")]
     entries = db.scalar(select(Engagement.audit_count).where(Engagement.id == engagement.id))
-    return count + 1 if findings and entries == count else None
+    return count + 1 if without_entry and entries == count else None

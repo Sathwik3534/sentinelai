@@ -1,11 +1,13 @@
 import json
+import socket
+import threading
 import time
 from types import SimpleNamespace
 
 import httpx2
 import pytest
 
-from app.services import lab
+from app.services import RunFailed, lab
 
 
 @pytest.fixture
@@ -38,6 +40,10 @@ def target(monkeypatch):
     return target
 
 
+def search():
+    return lab.find_paths("juice-shop:3000", lab.paths_to_try(), lambda: None)
+
+
 def test_a_path_search_finds_what_is_there(target):
     target.pages = {
         "/ftp": {"status": 200, "headers": {"Content-Type": "text/html"}, "body": "files"},
@@ -46,7 +52,7 @@ def test_a_path_search_finds_what_is_there(target):
         "/uploads": {"status": 403},  # a hacked runner may leave out the rest
     }
     found = [{"path": "/ftp", "status": 200, "type": "text/html"}, {"path": "/uploads", "status": 403, "type": ""}]
-    assert lab.find_paths("juice-shop:3000", lambda: None) == {"found": found, "tried": len(lab.COMMON_PATHS)}
+    assert search() == {"found": found, "tried": 1 + len(lab.COMMON_PATHS)}
     assert target.asked[1:] == lab.COMMON_PATHS
 
 
@@ -54,17 +60,17 @@ def test_a_path_search_stays_short(target):
     # Each answer may be 100,000 bytes. All 30 together would be far too much for the model, and it is billed for them.
     huge = {"status": 200, "headers": {"Content-Type": "x" * 90_000}, "body": "files"}
     target.pages = dict.fromkeys(lab.COMMON_PATHS, huge)
-    assert len(json.dumps(lab.find_paths("juice-shop:3000", lambda: None))) < 6000
+    assert len(json.dumps(search())) < 6000
 
 
 def test_a_path_search_ends_when_its_time_is_up(target, monkeypatch):
     monkeypatch.setattr(lab, "SEARCH_TIME", -1)
-    assert lab.find_paths("juice-shop:3000", lambda: None) == {"found": [], "tried": 0}
+    assert search() == {"found": [], "tried": 1}
 
 
 def test_a_path_search_gives_up_when_the_target_is_not_there(monkeypatch):
     monkeypatch.setattr(lab, "call", lambda *_: {"error": "The request failed: refused"})
-    assert lab.find_paths("juice-shop:3000", lambda: None) == {"error": "The request failed: refused"}
+    assert search() == {"error": "The request failed: refused"}
 
 
 @pytest.mark.parametrize(
@@ -106,14 +112,40 @@ def test_a_flood_is_cut_off(runner):
     assert len(sent) < 20
 
 
-def test_an_answer_that_never_ends_is_cut_off(runner, monkeypatch):
-    monkeypatch.setattr(lab, "TIMEOUT", 0.2)
+@pytest.mark.parametrize(
+    ("first", "again"),
+    [
+        (b"", b"HTTP/1.1 103 Early Hints\r\n\r\n"),
+        (b"HTTP/1.1 200 OK\r\nX: ", b"a"),
+        (b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n", b"1\r\na\r\n"),
+    ],
+    ids=["hints", "headers", "body"],
+)
+def test_an_answer_that_never_ends_is_cut_off(monkeypatch, first, again):
+    """A real connection, over TCP and not the socket file, because Windows has none."""
+    server, tcp = socket.create_server(("127.0.0.1", 0)), httpx2.HTTPTransport
+    connect = socket.create_connection
+    monkeypatch.setattr(httpx2, "HTTPTransport", lambda uds: tcp())
+    monkeypatch.setattr(socket, "create_connection", lambda _, *a, **k: connect(server.getsockname(), *a, **k))
+    monkeypatch.setattr(lab, "TIMEOUT", 0.3)
 
     def drip():
-        for _ in range(40):
-            time.sleep(0.05)
-            yield b"a"
+        line, _ = server.accept()
+        with line:
+            line.recv(65536)
+            line.sendall(first)
+            for _ in range(60):
+                time.sleep(0.05)
+                line.sendall(again)
 
+    def never_mind_that_we_hung_up():
+        try:
+            drip()
+        except OSError:
+            pass
+
+    threading.Thread(target=never_mind_that_we_hung_up, daemon=True).start()
     start = time.monotonic()
-    assert "error" in runner(drip())
+    with server, pytest.raises(RunFailed):
+        lab.call("/request", {})
     assert time.monotonic() - start < 1

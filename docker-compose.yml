@@ -77,19 +77,21 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # Lets you open Juice Shop at 127.0.0.1:3001. A port can't be opened on a network without internet, so this passes
-  # the traffic on and Juice Shop itself stays cut off. Don't open it as localhost: browsers share cookies between
-  # ports, so it would be handed SentinelAI's login cookie.
+  # Lets you open Juice Shop at 127.0.0.1:3001. A port can't be opened on a network without internet, so this passes the
+  # traffic on and Juice Shop itself stays cut off. Under the name localhost nobody gets in (app/door.py says why).
   juice-door:
-    image: alpine/socat:1.8.1.1@sha256:7f9a06753033f2b7de18edc2353f2c15153413d95a039163c6db270fc7a6c3b0
-    command: ["tcp-listen:3000,fork,reuseaddr", "tcp-connect:juice-shop:3000"]
+    build: ./backend
+    command: ["python", "-m", "app.door"]
+    init: true  # Python alone would ignore it when Docker asks it to stop
     networks: [lab, door]
     ports:
       - "127.0.0.1:3001:3000"  # loopback only, never exposed to your LAN
-    user: "65534:65534"
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 50
 
 networks:
   app: {}

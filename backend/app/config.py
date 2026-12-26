@@ -55,7 +55,7 @@ class Settings(DatabaseSettings, LabSettings):
     run_max_steps: int = 30
     run_max_usd: float = 1.0
     run_max_seconds: int = 15 * 60  # waiting for a person doesn't count
-    runs_per_day: int = 20  # per user
+    runs_per_day: int = 20  # of all users together
 
     @field_validator("jwt_secret", "audit_key")
     @classmethod

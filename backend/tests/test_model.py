@@ -105,3 +105,9 @@ def test_errors_are_explained_without_the_key(api, status, message):
     with pytest.raises(RunFailed, match=message) as e:
         model.ask(agent.SYSTEM, agent.TOOLS, QUESTION, last=False)
     assert "sk-test" not in str(e.value)
+    assert isinstance(e.value, model.Busy) == (status in (429, 500))  # the others don't get better by asking again
+
+
+def test_the_library_does_not_ask_again_by_itself():
+    # It would do that even after someone has stopped the run
+    assert model._client().max_retries == 0

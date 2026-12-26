@@ -18,6 +18,10 @@ PRICES = (4e-6, 20e-6, 5e-6, 0.2e-6)
 STAND_IN_PRICES = (5e-6, 25e-6, 6.25e-6, 0.5e-6)
 
 
+class Busy(RunFailed):
+    """Worth another try in a moment."""
+
+
 @dataclass
 class Reply:
     content: list[dict[str, Any]]
@@ -27,7 +31,8 @@ class Reply:
 
 @lru_cache
 def _client() -> anthropic.Anthropic:
-    return anthropic.Anthropic(api_key=get_settings().anthropic_api_key.get_secret_value(), timeout=300)
+    # No retries in here: the library would ask again even after someone has stopped the run. The agent does it itself.
+    return anthropic.Anthropic(api_key=get_settings().anthropic_api_key.get_secret_value(), timeout=300, max_retries=0)
 
 
 def _cost(message: BetaMessage) -> float:
@@ -67,11 +72,14 @@ def ask(system: str, tools: list[Any], messages: list[Any], last: bool) -> Reply
     except anthropic.AuthenticationError:
         raise RunFailed("The Claude API didn't accept the key. Check ANTHROPIC_API_KEY in .env.") from None
     except anthropic.RateLimitError:
-        raise RunFailed("The Claude API says you've reached your limit. Try again later.") from None
+        raise Busy("The Claude API says you've reached your limit. Try again later.") from None
     except anthropic.APIStatusError as e:
-        raise RunFailed(f"The Claude API returned an error: {e.message}") from None
+        problem = Busy if e.status_code >= 500 else RunFailed
+        raise problem(f"The Claude API returned an error: {e.message}") from None
+    except anthropic.APITimeoutError:
+        raise RunFailed("Claude took too long to answer.") from None
     except anthropic.APIConnectionError:
-        raise RunFailed("Couldn't reach the Claude API.") from None
+        raise Busy("Couldn't reach the Claude API.") from None
     try:
         message = response.parse()
         # The warnings would quote what the model wrote, and Python prints them next to our log lines

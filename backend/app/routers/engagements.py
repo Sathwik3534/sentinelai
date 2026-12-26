@@ -32,7 +32,7 @@ def create(body: EngagementIn, user: User = Depends(get_current_user), db: Sessi
     engagement = Engagement(owner_id=user.id, name=body.name, target=body.target)
     db.add(engagement)
     db.flush()
-    audit.record(db, engagement.id, user.id, "engagement created", {"target": body.target})
+    audit.record(db, engagement.id, user.id, "engagement created", {"name": body.name, "target": body.target})
     db.commit()
     return engagement
 

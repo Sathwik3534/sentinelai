@@ -39,10 +39,8 @@ def start(engagement: Engagement = Depends(own_engagement), db: Session = Depend
     audit.record(db, engagement.id, engagement.owner_id, "run started", {"demo": demo})
     if db.scalar(select(Engagement.closed_at).where(Engagement.id == engagement.id)):
         raise HTTPException(status.HTTP_409_CONFLICT, "This engagement is closed")
-    of_this_user = select(func.count(Run.id)).join(Engagement, Run.engagement_id == Engagement.id)
-    today = of_this_user.where(
-        Engagement.owner_id == engagement.owner_id, Run.started_at > utcnow() - timedelta(days=1)
-    )
+    # Of all users together: they share one API key, and anyone can sign up a second time.
+    today = select(func.count(Run.id)).where(Run.started_at > utcnow() - timedelta(days=1))
     if (db.scalar(today) or 0) >= settings.runs_per_day:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f"Only {settings.runs_per_day} runs a day")
     run = Run(engagement_id=engagement.id, demo=demo, messages=agent.first_message(engagement))
