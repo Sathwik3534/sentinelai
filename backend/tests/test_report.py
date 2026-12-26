@@ -43,7 +43,7 @@ def test_the_worst_problem_comes_first(report):
     text = report({"title": "Small", "severity": "low", **plain}, {"title": "Big", "severity": "critical", **plain})
     assert re.findall(r"^## (.*)$", text, flags=re.M) == ["1. `Big` (critical)", "2. `Small` (low)"]
     assert "juice-shop:3000" in text
-    assert "Nobody has changed the log" in text
+    assert "The log and the findings match their signatures" in text
 
 
 def test_text_from_the_target_stays_text(report):
@@ -61,6 +61,17 @@ def test_invisible_characters_are_shown_as_codes(report):
     assert text.count(r"é\x1b[2Ja\u202eb\u200bc\rd\U000e0041") == len(HOSTILE)
     assert "\nnext\tline\n" in text
     assert [c for c in text if not c.isprintable() and c not in "\n\t"] == []
+
+
+def test_characters_that_carry_a_hidden_message_are_shown_as_codes(report):
+    # Python counts these as printable, but nobody can see them. A second AI that reads the report would.
+    text = report({"severity": "high", **dict.fromkeys(HOSTILE, "a\ufe0fb\U000e0141c\u3164d\u2800e")})
+    assert text.count(r"a\ufe0fb\U000e0141c\u3164d\u2800e") == len(HOSTILE)
+
+
+def test_accents_cannot_pile_up_and_cover_the_lines_around_them(report):
+    text = report({"severity": "high", **dict.fromkeys(HOSTILE, "Vie\u0302\u0323t n\u0305\u033f\u0305\u033f!")})
+    assert text.count("Vie\u0302\u0323t n\u0305\u033f\\u0305\\u033f!") == len(HOSTILE)
 
 
 def test_an_empty_report_says_so(report):

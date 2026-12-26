@@ -5,15 +5,28 @@ or a script, so all of it is marked as code. Viewers show code as it is.
 """
 
 import re
+import unicodedata
 
 from app.models import Engagement, Finding, utcnow
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
+# Python counts these as printable, but nobody can see them, and some can carry a hidden message
+UNSEEN = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]"
+)
 
 
 def _visible(text: str) -> str:
-    """Shows invisible characters as codes. In a terminal, some of them hide text, reverse it or fill the clipboard."""
-    return "".join(c if c.isprintable() or c in "\n\t" else ascii(c)[1:-1] for c in text.replace("\r\n", "\n"))
+    """Shows invisible characters as codes. In a terminal, some of them hide text, reverse it or fill the clipboard.
+
+    The third accent on a letter is shown as a code too: a pile of them would paint over the lines around it.
+    """
+    shown, accents = [], 0
+    for c in text.replace("\r\n", "\n"):
+        accents = accents + 1 if unicodedata.category(c).startswith("M") else 0
+        fine = c in "\n\t" or (c.isprintable() and accents < 3 and not UNSEEN.match(c))
+        shown.append(c if fine else ascii(c)[1:-1])
+    return "".join(shown)
 
 
 def _block(text: str) -> str:
@@ -28,7 +41,7 @@ def _line(text: str) -> str:
 
 
 def write(engagement: Engagement, findings: list[Finding], broken_at: int | None) -> str:
-    log = "Nobody has changed the log or the findings."
+    log = "The log and the findings match their signatures."
     if broken_at is not None:
         log = f"Someone changed the log or the findings! Entry {broken_at} is the first that doesn't match."
     parts = [
