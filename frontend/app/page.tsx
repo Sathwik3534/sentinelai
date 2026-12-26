@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: "SentinelAI: an AI hacker on a short leash",
   description:
     "An AI agent that looks for security holes in a practice shop inside a sealed lab. " +
-    "It opens pages on its own, and everything else waits for your yes.",
+    "It opens pages on its own and sends nothing else without your yes.",
 };
 
 const CODE = "https://github.com/Sathwik3534/sentinelai";
@@ -30,8 +30,8 @@ const RULES = [
     line: "The guard checks",
     color: "text-guard",
     can:
-      "It blocks every request that isn't for the target, and ends a run after 30 steps, about $1 or 15 minutes of " +
-      "work in one go.",
+      "It blocks every request that isn't for the target. After 30 steps, about $1 or 15 minutes of work, the agent " +
+      "may only sum up.",
     cannot: "It's plain code. Nobody can talk it into a yes.",
   },
   {
@@ -86,8 +86,8 @@ export default function Home() {
             </h1>
             <div className="mt-6 flex flex-wrap items-center justify-between gap-x-12 gap-y-6">
               <p className="max-w-[46ch] text-lg text-pretty sm:text-xl">
-                It looks for security holes in a practice shop inside a sealed lab. It opens pages on its own, and
-                everything else waits for your yes.
+                It looks for security holes in a practice shop inside a sealed lab. It opens pages on its own and
+                sends nothing else without your yes.
               </p>
               <p className="flex flex-wrap items-center gap-x-7 gap-y-4 text-lg">
                 <Jump to="run" className="btn btn-you">
@@ -111,7 +111,7 @@ export default function Home() {
         </Section>
 
         <Section
-          title="Even a hijacked AI can only ask"
+          title="Even a hijacked AI stays in the lab"
           columns="lg:grid-cols-[3fr_2fr]"
           intro="We assume that a web page has already tricked the agent. So none of these rules relies on it behaving
             well. The code around it enforces them."

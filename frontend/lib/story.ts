@@ -31,7 +31,7 @@ export function tell({ action, detail: d }: LogEntry): Line {
     case "run done":
       return { who: "agent", say: `finished after ${d.steps} steps` };
     case "run failed":
-      return { who: "guard", say: `ended the run: ${d.reason}` };
+      return { who: "guard", say: `ended the run: ${d.summary ?? d.reason}` };
     case "blocked":
       return { who: "guard", say: "blocked", quote: `${d.tool}: ${d.reason}` };
     case "answer":

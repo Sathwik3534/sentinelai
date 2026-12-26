@@ -11,7 +11,7 @@ const martian = Martian_Mono({ subsets: ["latin"], axes: ["wdth"], variable: "--
 export const metadata: Metadata = {
   title: { default: "SentinelAI", template: "%s | SentinelAI" },
   description:
-    "An AI agent that tests a web app for security holes. It opens pages on its own, and everything else waits for " +
+    "An AI agent that tests a web app for security holes. It opens pages on its own and sends nothing else without " +
     "your yes.",
 };
 

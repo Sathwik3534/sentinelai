@@ -52,11 +52,11 @@ export default function AuditLog({ log, recorded }: { log: Log; recorded?: boole
         <p className="mt-2 max-w-prose text-dim">
           {recorded
             ? "In the app, every entry is signed together with the one before it, so a change would break the chain. This is only a recording, so nothing is checked here."
-            : "The log and the findings match their signatures. Each entry is signed together with the one before it, so a change would break the chain."}
+            : "The signatures are right, and the findings match the log. Each entry is signed together with the one before it, so a change would break the chain."}
         </p>
       ) : (
         <ErrorBox
-          message={`Someone changed this log or the findings. Entry ${log.broken_at} is the first one that doesn't match, so don't trust it or anything after it.`}
+          message={`Someone changed this log or what it describes. Entry ${log.broken_at} is the first one that doesn't match, so don't trust it or anything after it.`}
         />
       )}
       <ol ref={list} className="mt-4">

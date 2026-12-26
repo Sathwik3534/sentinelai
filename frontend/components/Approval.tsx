@@ -61,7 +61,14 @@ export default function Approval({
           {sent}
         </Quote>
       </div>
-      {request.token && <p className="mt-2">A login token that the agent got from the target goes along with it.</p>}
+      {request.token && (
+        <div className="mt-4 [&_pre]:max-h-none">
+          <p className="mb-1.5 text-dim">This login token goes along with it. It was in an answer from the target:</p>
+          <Quote block exact>
+            {request.token}
+          </Quote>
+        </div>
+      )}
       {revealAll(sent) !== sent && (
         <p className="mt-2">
           Codes like \u&#123;430&#125; stand for characters that are invisible or easy to mix up. A long gap only shows

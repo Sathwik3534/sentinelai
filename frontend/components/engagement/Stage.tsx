@@ -53,7 +53,9 @@ export default function Stage({
       ) : run.status === "stopped" ? (
         <>
           <h2 className="text-2xl">You stopped the agent</h2>
-          <p>It hasn&apos;t sent anything since. Findings and log stay.</p>
+          <p>
+            It sends nothing more. Only a request that was already on its way can still arrive. Findings and log stay.
+          </p>
         </>
       ) : (
         <Now events={events} />
@@ -90,7 +92,7 @@ function Now({ events }: { events: LogEntry[] }) {
           <p className="text-lg text-dim">{blocked ? "Nothing was sent." : "The target hasn't answered yet."}</p>
         )
       )}
-      <p className="mt-auto pt-3 text-dim">It opens pages on its own. Everything else waits for your yes.</p>
+      <p className="mt-auto pt-3 text-dim">It opens pages on its own. It sends nothing else without your yes.</p>
     </>
   );
 }

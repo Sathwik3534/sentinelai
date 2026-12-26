@@ -11,6 +11,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
  *  - concurrent refreshes are collapsed into one request; the backend treats a second use
  *    of a rotated token as theft and kills the session.
  *  - only a 401 means signed out. A server with a problem says nothing about the session.
+ *  - all tabs share the cookie. If someone else has signed in since, this tab starts afresh as that user.
  */
 
 export type User = { id: string; email: string; created_at: string };
@@ -34,10 +35,14 @@ export class ApiError extends Error {
   }
 }
 
-/** Without a time limit, one lost answer would freeze a page that looks as if nothing was wrong. */
+/**
+ * Without a time limit, one lost answer would freeze a page that looks as if nothing was wrong. To save something, the
+ * server waits up to 30 seconds for its turn. Giving up before that would call something failed that still happens.
+ */
 async function send(path: string, init: RequestInit = {}): Promise<Response> {
+  const signal = AbortSignal.timeout(init.method ? 40_000 : 10_000);
   try {
-    return await fetch(path, { ...init, credentials: "same-origin", signal: AbortSignal.timeout(10_000) });
+    return await fetch(path, { ...init, credentials: "same-origin", signal });
   } catch {
     throw new ApiError(504, "The server doesn't answer");
   }
@@ -53,6 +58,10 @@ async function errorFrom(res: Response): Promise<ApiError> {
   return new ApiError(res.status, msg);
 }
 
+/** The user that an access token belongs to. Only the server can tell whether it's a real one. */
+const ownerOf = (token: string): string =>
+  JSON.parse(atob(token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).sub;
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
@@ -64,9 +73,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!refreshing.current) {
       const run = async () => {
         try {
-          const res = await send("/api/auth/refresh", { method: "POST", headers: CSRF });
+          // keepalive: the server swaps the cookie at once, so the answer has to arrive even if the page is left.
+          // Otherwise the next page would send the old cookie, and that looks like a stolen one.
+          const res = await send("/api/auth/refresh", { method: "POST", headers: CSRF, keepalive: true });
           if (!res.ok && res.status !== 401) throw await errorFrom(res);
-          return (tokenRef.current = res.ok ? ((await res.json()).access_token as string) : null);
+          const before = tokenRef.current;
+          const token: string | null = res.ok ? (await res.json()).access_token : null;
+          if (before && token && ownerOf(before) !== ownerOf(token)) {
+            location.reload();
+            await new Promise(() => {}); // nothing that was clicked here may still be sent, now as somebody else
+          }
+          return (tokenRef.current = token);
         } finally {
           refreshing.current = null;
         }

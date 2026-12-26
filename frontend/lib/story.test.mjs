@@ -30,6 +30,11 @@ test("every entry names who did it", () => {
   assert.deepEqual(tell(entry("answer", { found: 0 })), { who: "target", say: "has 0 of these paths" });
 });
 
+test("a failed run says why, also in logs from before the summary was in there", () => {
+  assert.equal(tell(entry("run failed", { summary: "No steps left." })).say, "ended the run: No steps left.");
+  assert.equal(tell(entry("run failed", { reason: "No steps left." })).say, "ended the run: No steps left.");
+});
+
 test("a request is shown where it really is", () => {
   const stops = [
     [[], "agent", false],
