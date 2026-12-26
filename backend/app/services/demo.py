@@ -15,7 +15,7 @@ CHECKS: list[tuple[str, dict[str, str], str, dict[str, str]]] = [
     (
         "fetch",
         {"url": "/ftp", "why": "See if the folder can be opened without a login"},
-        r"listing directory[^<]*",
+        r"listing directory[^<]{0,200}",
         {
             "title": "Internal files can be browsed by anyone",
             "severity": "medium",

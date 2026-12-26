@@ -46,5 +46,11 @@ def test_the_demo_makes_nothing_up(play):
     assert "0" in summary
 
 
+def test_a_very_long_proof_is_cut_and_not_lost(play):
+    # The report takes 4,000 characters at most. The summary must not count a problem that was never saved.
+    summary, findings = play({"/ftp": "listing directory " + "x" * 5000})
+    assert (len(findings), "1 of its 3" in summary) == (1, True)
+
+
 def test_an_error_page_is_no_proof(play):
     assert play(VULNERABLE, status=500)[1] == []

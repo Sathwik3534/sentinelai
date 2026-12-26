@@ -7,6 +7,7 @@ limits are all enforced outside the model.
 import contextlib
 import json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -23,6 +24,8 @@ from app.services import RunFailed, audit, demo, lab, model
 from app.services.scope import ContentType, OutOfScope, Token, path_in_scope
 
 log = logging.getLogger(__name__)
+
+MAX_REFUSAL = 500  # characters. It names every wrong field, and a hijacked model can send thousands of them.
 
 SYSTEM = """\
 You are the testing agent of SentinelAI. You look for security problems in one web application. It is a practice app \
@@ -73,7 +76,9 @@ class Report(_Input):
     title: str = Field(max_length=200)
     severity: Literal["critical", "high", "medium", "low", "info"]
     endpoint: str = Field(max_length=300, description="Method and path, such as GET /ftp")
-    evidence: str = Field(max_length=4000, description="The part of the answer that proves it")
+    evidence: str = Field(
+        max_length=4000, pattern=r"\S", description="The part of an answer that proves it, copied word for word"
+    )
     steps: str = Field(max_length=4000, description="How to see the problem for yourself")
     fix: str = Field(max_length=2000, description="What the owner should change")
 
@@ -196,15 +201,19 @@ def _use_tool(db: Session, run: Run, target: str, call: dict[str, Any]) -> str |
             raise OutOfScope("there is no such tool")
         given = _INPUTS[call["name"]].model_validate(call["input"])
         request = {"method": "GET", **given.model_dump()}
+        if isinstance(given, Report) and not _said_by_target(run, given.evidence):
+            raise OutOfScope("evidence: copy it word for word from an answer of the target, without words of your own")
         if isinstance(given, Fetch):
+            if not _said_by_target(run, given.token):
+                raise OutOfScope("token: the target never gave you this one")
             # The full address that will really be used, for the log and for the person who approves it
             request["url"] = f"http://{target}{path_in_scope(given.url, target)}"
     except (OutOfScope, ValidationError) as e:
         reason = str(e)
         if isinstance(e, ValidationError):
             reason = "; ".join(f"{'.'.join(map(str, error['loc']))}: {error['msg']}" for error in e.errors())
-        asked = json.dumps(call["input"])[:500]
-        detail = {"tool": call["name"][:50], "asked": asked, "reason": reason[:500]}
+        reason = reason[:MAX_REFUSAL]
+        detail = {"tool": call["name"][:50], "asked": json.dumps(call["input"])[:500], "reason": reason}
         audit.record(db, run.engagement_id, "agent", "blocked", detail)
         return f"Blocked: {reason}"
 
@@ -218,6 +227,18 @@ def _use_tool(db: Session, run: Run, target: str, call: dict[str, Any]) -> str |
     if isinstance(given, FindPaths):
         return _ask_the_lab(db, run, "path search", {}, "/paths", {"target": target})
     return _report(db, run, given)
+
+
+def _said_by_target(run: Run, text: str) -> bool:
+    """Whether each line of this is in an answer that the target gave in this run."""
+
+    def plain(said: str) -> str:
+        # The model reads the answers as JSON, which adds quotes and backslashes. It leaves them out when it quotes.
+        return re.sub(r"""\\[nrt]|[\s"'\\]""", "", said)
+
+    told = (result["content"] for message in run.messages[2::2] for result in message["content"])
+    answers = plain("\n".join(content for content in told if content.startswith("<untrusted-")))
+    return all(plain(line) in answers for line in text.splitlines())
 
 
 def _for_the_log(request: dict[str, Any]) -> dict[str, Any]:
@@ -254,6 +275,6 @@ def _report(db: Session, run: Run, given: _Input) -> str:
     if db.scalar(same):
         return "This one was already reported."
     db.add(finding)
-    detail = {"title": finding.title, "severity": finding.severity, "endpoint": finding.endpoint}
-    audit.record(db, run.engagement_id, "agent", "finding", detail)
+    # All of it, so the signed log can prove that nobody changed the finding later
+    audit.record(db, run.engagement_id, "agent", "finding", given.model_dump())
     return "Saved."

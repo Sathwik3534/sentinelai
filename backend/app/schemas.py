@@ -78,7 +78,7 @@ class AuditEventOut(BaseModel):
 
 
 class AuditOut(BaseModel):
-    broken_at: int | None  # the first entry someone changed or removed
+    broken_at: int | None  # the first entry that someone changed or removed, or whose finding they changed
     events: list[AuditEventOut]
 
 

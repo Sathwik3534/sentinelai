@@ -4,6 +4,7 @@ import pytest
 
 from app.db import SessionLocal
 from app.models import Finding, Run
+from app.services import audit
 
 HOSTILE = {
     "title": "Open folder\n# Fake heading [click](http://example.com) <img src=x onerror=alert(1)> | cell",
@@ -21,7 +22,9 @@ def report(client, alice, engagement):
             run = Run(engagement_id=engagement["id"], demo=True, messages=[], status="done")
             db.add(run)
             db.flush()
-            db.add_all(Finding(engagement_id=engagement["id"], run_id=run.id, **f) for f in findings)
+            for f in findings:
+                db.add(Finding(engagement_id=engagement["id"], run_id=run.id, **f))
+                audit.record(db, engagement["id"], "agent", "finding", f)
             db.commit()
         r = client.get(f"/api/engagements/{engagement['id']}/report", headers=alice)
         assert r.status_code == 200
@@ -50,6 +53,14 @@ def test_text_from_the_target_stays_text(report):
     assert re.findall(r"^#+ .*$", rest, flags=re.M)[2:] == []  # only our own two headings
     for active in ("<script", "<img", "](", "javascript:", "http"):
         assert active not in rest
+
+
+def test_invisible_characters_are_shown_as_codes(report):
+    # In a terminal, some of these clear the screen, turn text around or fill the clipboard
+    text = report({"severity": "high", **dict.fromkeys(HOSTILE, "é\x1b[2Ja\u202eb\u200bc\rd\U000e0041\r\nnext\tline")})
+    assert text.count(r"é\x1b[2Ja\u202eb\u200bc\rd\U000e0041") == len(HOSTILE)
+    assert "\nnext\tline\n" in text
+    assert [c for c in text if not c.isprintable() and c not in "\n\t"] == []
 
 
 def test_an_empty_report_says_so(report):

@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.db import SessionLocal, engine
-from app.models import Engagement, User
+from app.models import Engagement, Finding, Run, User
 from app.services import audit
 
 
@@ -49,8 +49,11 @@ def test_database_refuses_to_change_the_log(engagement_id, sql):
         ("DELETE FROM audit_events WHERE seq = 4", 4),
         ("DELETE FROM audit_events; UPDATE engagements SET audit_count = 0, audit_seal = ''", 1),
         ("DELETE FROM audit_events WHERE seq = 4; UPDATE engagements SET audit_count = 3", 4),
+        ("UPDATE audit_events SET signature = 'é' WHERE seq = 2", 2),
+        ("UPDATE engagements SET audit_seal = x'00ff'", 5),
+        ("UPDATE engagements SET audit_count = 99", 5),
     ],
-    ids=["edited", "backdated", "middle_removed", "end_removed", "wiped", "end_removed_and_count_fixed"],
+    ids=["edited", "backdated", "middle_removed", "end_removed", "wiped", "count_fixed", "accent", "bytes", "count"],
 )
 def test_edits_behind_the_apps_back_are_noticed(engagement_id, sql, where):
     # Someone with the database file but not the key: they can switch the triggers off.
@@ -59,6 +62,38 @@ def test_edits_behind_the_apps_back_are_noticed(engagement_id, sql, where):
     raw.executescript(sql)
     raw.close()
     assert broken_at(engagement_id) == where
+
+
+def find(engagement_id, **logged):
+    """Saves a finding the way the agent does, but logs only these parts of it."""
+    with SessionLocal() as db:
+        run = Run(engagement_id=engagement_id, demo=True, messages=[], status="done")
+        db.add(run)
+        db.flush()
+        text = {"title": "Open folder", "severity": "low", "endpoint": "GET /ftp", "evidence": "e", "steps": "s"}
+        db.add(Finding(engagement_id=engagement_id, run_id=run.id, fix="f", **text | logged))
+        audit.record(db, engagement_id, "agent", "finding", logged)
+        db.commit()
+
+
+def test_entries_from_before_we_logged_whole_findings_still_match(engagement_id):
+    find(engagement_id, title="Open folder", severity="low", endpoint="GET /ftp")
+    assert broken_at(engagement_id) is None
+
+
+def test_a_finding_saved_while_we_read_is_no_false_alarm(engagement_id):
+    with SessionLocal() as db:
+        engagement = db.get(Engagement, engagement_id)  # as it is before the finding
+        find(engagement_id, title="Open folder")
+        assert audit.first_broken_entry(db, engagement) is None
+
+
+def test_a_clock_that_was_set_back_is_no_false_alarm(engagement_id):
+    find(engagement_id, title="First")
+    find(engagement_id, title="Second")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE findings SET created_at = '2020-01-01 00:00:00.000000' WHERE title = 'Second'"))
+    assert broken_at(engagement_id) is None
 
 
 def test_parallel_entries_do_not_break_the_chain(engagement_id):

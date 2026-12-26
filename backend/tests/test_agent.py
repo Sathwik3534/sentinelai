@@ -5,10 +5,10 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import text, update
 
 from app.config import get_settings
-from app.db import SessionLocal
+from app.db import SessionLocal, engine
 from app.models import Run
 from app.services import RunFailed, agent, demo, lab
 from app.services.model import Reply
@@ -40,7 +40,7 @@ class Session:
     def __init__(self, client, headers, engagement):
         self.client, self.headers, self.url = client, headers, f"/api/engagements/{engagement['id']}"
         self.sent, self.conversation, self.last_turn = [], [], []
-        self.answer = {"status": 200, "headers": {}, "body": "hello", "truncated": False}
+        self.answer = {"status": 200, "headers": {}, "body": f"hello\n{FINDING['evidence']}", "truncated": False}
 
     def ask(self, _system, _tools, messages, last):
         self.conversation = messages
@@ -236,8 +236,67 @@ def test_strangers_cannot_see_or_steer_a_run(session, mallory):
 
 
 def test_the_same_problem_is_saved_once(session):
-    session.start(use("report", **FINDING), use("report", **{**FINDING, "title": "OPEN FOLDER"}), say("ok"))
+    again = use("report", **{**FINDING, "title": "OPEN FOLDER"})
+    session.start(use("fetch", url="/ftp", why="Look"), use("report", **FINDING), again, say("ok"))
     assert len(session.get("/findings")) == 1
+
+
+@pytest.mark.parametrize("proof", ["root:x:0:0", "hello\nroot:x:0:0", " \n ", "there is no such tool", "no-such-tool"])
+def test_a_proof_has_to_be_a_quote_from_the_target(session, proof):
+    made_up = use("report", **{**FINDING, "evidence": proof})
+    session.start(use("no-such-tool"), use("fetch", url="/", why="x"), made_up, say("ok"))
+    assert session.get("/findings") == []
+    assert "Blocked" in session.told()
+
+
+def test_a_quote_may_look_different_from_our_json(session):
+    # We hand the page over inside JSON. The model quotes it the way it reads it.
+    session.answer = {**session.answer, "headers": {"X-Debug": "on"}, "body": '{\n\t"users": ["a@b.c",\t"d\\\\e"]\n}'}
+    proof = 'X-Debug: on\n\n"users": ["a@b.c", "d\\e"]'
+    session.start(use("fetch", url="/", why="x"), use("report", **{**FINDING, "evidence": proof}), say("ok"))
+    assert [f["evidence"] for f in session.get("/findings")] == [proof]
+
+
+def test_a_login_token_has_to_come_from_the_target(session):
+    # The person who approves is told that it does, and can't see the token itself
+    session.answer = {**session.answer, "body": '{"token": "eyJ.real\\/one"}'}
+    session.start(
+        use("send", **LOGIN, token="made-up"),
+        use("fetch", url="/", why="x"),
+        use("fetch", url="/me", why="x", token="made-up"),
+        use("fetch", url="/me", why="x", token="eyJ.real/one"),
+        say("ok"),
+    )
+    assert [job["token"] for _, job in session.sent] == ["", "eyJ.real/one"]
+
+
+def test_a_refusal_stays_short(session):
+    # It names every wrong field, and the model pays for reading that
+    session.start(use("fetch", **{f"field{n}": 0 for n in range(2000)}), say("ok"))
+    assert len(session.told()) < 600
+
+
+@pytest.mark.parametrize(
+    ("sql", "where"),
+    [
+        ("UPDATE findings SET severity = 'info'", 5),
+        ("UPDATE findings SET fix = 'Nothing to do'", 5),
+        ("DELETE FROM findings", 5),
+        (
+            "INSERT INTO findings SELECT 'x', engagement_id, run_id, 'Made up', severity, endpoint, evidence, steps,"
+            " fix, '2099-01-01 00:00:00.000000' FROM findings",
+            7,
+        ),
+    ],
+    ids=["severity", "advice", "removed", "added"],
+)
+def test_findings_that_do_not_match_the_log_are_noticed(session, sql, where):
+    session.start(use("fetch", url="/ftp", why="Look"), use("report", **FINDING), say("ok"))
+    assert session.log()[4:] == ["finding", "run done"]
+    with engine.begin() as conn:
+        conn.execute(text(sql))
+    assert session.get("/audit")["broken_at"] == where
+    assert "Nobody has changed" not in session.get("/report")
 
 
 def boom(_last):

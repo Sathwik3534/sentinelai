@@ -11,18 +11,26 @@ from app.models import Engagement, Finding, utcnow
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 
 
+def _visible(text: str) -> str:
+    """Shows invisible characters as codes. In a terminal, some of them hide text, reverse it or fill the clipboard."""
+    return "".join(c if c.isprintable() or c in "\n\t" else ascii(c)[1:-1] for c in text.replace("\r\n", "\n"))
+
+
 def _block(text: str) -> str:
+    text = _visible(text)
     # The fence has to be longer than any row of backticks inside, or the text could end the block early.
     fence = "`" * max(3, 1 + max(map(len, re.findall(r"`+", text)), default=0))
     return f"{fence}text\n{text}\n{fence}"
 
 
 def _line(text: str) -> str:
-    return "`" + " ".join(text.replace("`", "'").split()) + "`"
+    return "`" + " ".join(_visible(text).replace("`", "'").split()) + "`"
 
 
 def write(engagement: Engagement, findings: list[Finding], broken_at: int | None) -> str:
-    log = "Nobody has changed the log." if broken_at is None else f"Someone changed the log from entry {broken_at} on!"
+    log = "Nobody has changed the log or the findings."
+    if broken_at is not None:
+        log = f"Someone changed the log or the findings! Entry {broken_at} is the first that doesn't match."
     parts = [
         f"# Security test of {engagement.target}",
         f"Engagement: {_line(engagement.name)}  \nWritten: {utcnow():%Y-%m-%d %H:%M} UTC  \nAudit log: {log}",
