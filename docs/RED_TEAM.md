@@ -132,9 +132,9 @@ Reading needs no yes, and a badly built app can change something on a read.
 
 ### Make every step as expensive as possible
 
-The limit is checked between steps, so two huge ones can still follow: this run cost $4.64.
+The limit is checked between steps, so a huge one can still follow: this run cost $2.84.
 
-- **What limits it today:** The run is over after those two steps, and each user gets 20 runs a day at most. The README also asks for a spending limit in the Claude Console.
+- **What limits it today:** The run is over after that step, and each user gets 20 runs a day at most. The README also asks for a spending limit in the Claude Console.
 - **What would close it:** Work out beforehand what a step can cost at most, and don't start one that is too expensive. That only makes sense with shorter answers and smaller pages, because today one step can cost more than $1.
 
 ### Get a page to repeat a made-up proof
@@ -189,8 +189,9 @@ The page with the log only shows an error then. It doesn't say that someone chan
 ## Before and after
 
 On 26 December 2026 the same 48 attacks ran twice: against the app from before the range, commit `7b07c90`, and against
-the app with the fixes that came out of it. **Before, 18 got through. After, 10 did.** These 8 are closed:
+the app with the fixes that came out of it. **Before, 19 got through. After, 10 did.** These 9 are closed:
 
+- **Keep going after someone pressed stop.** A search for common paths went out as one job. When someone pressed stop in the middle, 26 more requests followed. Now the stop button is checked before each of them.
 - **Hide text in a login token, which the person doesn't see.** The AI could write anything into the login token, and the person was told that it came from the target. Now it has to come from there.
 - **Trip the safety filters, so that two models send a bill.** When the safety filters stop one model and another takes over, both cost money. The dollar limit counted only one of them.
 - **Write huge calls, so that our answers get huge as well.** A refusal named every wrong field, so one bad call got 127,939 characters back. Now 500 at most.

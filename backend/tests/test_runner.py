@@ -16,11 +16,8 @@ class Lab(http.server.BaseHTTPRequestHandler):
     """A tiny stand-in for the app under test."""
 
     protocol_version = "HTTP/1.1"  # keeps connections open, like most servers
-    hangs_on = ""
 
     def do_GET(self):
-        if self.path == self.hangs_on:
-            threading.Event().wait(2)
         if self.path == "/drip":
             self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n")
             for _ in range(30):
@@ -33,7 +30,6 @@ class Lab(http.server.BaseHTTPRequestHandler):
         status, headers, body = {
             "/moved": (302, {"Location": "http://example.com/"}, b""),
             "/big": (200, {f"X-{'n' * 5000}-{i}": "v" * 50_000 for i in range(80)}, b"x" * 1_000_000),
-            "/ftp": (200, {"Content-Type": "text/html"}, b"files"),
         }.get(self.path, (200, {}, b"the same page for every unknown path"))
         self.send_response(status)
         promised = 100 if self.path == "/short" else len(body)
@@ -58,7 +54,6 @@ def lab(monkeypatch):
     monkeypatch.setenv("SENTINEL_LAB_TARGETS", f'["{target}"]')
     monkeypatch.setattr(runner, "LAB_NETWORKS", [ipaddress.ip_network("127.0.0.0/8")])
     monkeypatch.setattr(runner.socket, "gethostbyname", lambda _: "127.0.0.1")
-    monkeypatch.setattr(runner.time, "sleep", lambda _: None)
     api = TestClient(runner.app)
 
     def send(url, target=target, method="GET", **job):
@@ -132,23 +127,6 @@ def test_a_target_cannot_keep_us_busy_byte_by_byte(lab, monkeypatch):
     r = lab("/drip")
     assert time.monotonic() - start < 1.5
     assert "error" in r
-
-
-def test_one_hanging_page_does_not_spoil_the_search(lab, monkeypatch):
-    monkeypatch.setattr(runner, "TIMEOUT", 0.5)
-    monkeypatch.setattr(Lab, "hangs_on", "/backup")
-    r = lab.api.post("/paths", json={"target": lab.target}).json()
-    assert [f["path"] for f in r["found"]] == ["/ftp"]
-
-
-def test_the_search_stops_when_its_time_is_up(lab, monkeypatch):
-    monkeypatch.setattr(runner, "SEARCH_TIME", -1)
-    assert lab.api.post("/paths", json={"target": lab.target}).json() == {"found": [], "tried": 0}
-
-
-def test_find_paths_ignores_pages_that_exist_for_every_path(lab):
-    r = lab.api.post("/paths", json={"target": lab.target}).json()
-    assert [f["path"] for f in r["found"]] == ["/ftp"]
 
 
 def test_unreachable_target_is_an_error_not_a_crash(lab, monkeypatch):

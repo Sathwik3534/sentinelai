@@ -1,5 +1,5 @@
-import json
 import time
+from types import SimpleNamespace
 
 import httpx2
 import pytest
@@ -23,9 +23,40 @@ def test_a_normal_answer_comes_through(runner):
     assert runner(iter([b'{"status": 200, ', b'"body": "hi"}'])) == {"status": 200, "body": "hi"}
 
 
-def test_a_path_search_comes_through(runner):
-    answer = {"found": [{"path": "/ftp", "status": 200, "type": "text/html"}], "tried": 28}
-    assert runner(iter([json.dumps(answer).encode()])) == answer
+@pytest.fixture
+def target(monkeypatch):
+    """A target with a few pages. Like many apps, it answers every other path with its start page."""
+    target = SimpleNamespace(pages={}, asked=[])
+
+    def answer(_, job):
+        target.asked.append(job["url"])
+        return target.pages.get(job["url"], {"status": 200, "headers": {}, "body": "start page"})
+
+    monkeypatch.setattr(lab, "call", answer)
+    monkeypatch.setattr(lab.time, "sleep", lambda _: None)
+    return target
+
+
+def test_a_path_search_finds_what_is_there(target):
+    target.pages = {
+        "/ftp": {"status": 200, "headers": {"Content-Type": "text/html"}, "body": "files"},
+        "/admin": {"status": 404, "headers": {}, "body": "not here"},
+        "/backup": {"error": "The request failed: timed out"},  # one hanging page doesn't spoil the search
+        "/uploads": {"status": 403},  # a hacked runner may leave out the rest
+    }
+    found = [{"path": "/ftp", "status": 200, "type": "text/html"}, {"path": "/uploads", "status": 403, "type": ""}]
+    assert lab.find_paths("juice-shop:3000", lambda: None) == {"found": found, "tried": len(lab.COMMON_PATHS)}
+    assert target.asked[1:] == lab.COMMON_PATHS
+
+
+def test_a_path_search_ends_when_its_time_is_up(target, monkeypatch):
+    monkeypatch.setattr(lab, "SEARCH_TIME", -1)
+    assert lab.find_paths("juice-shop:3000", lambda: None) == {"found": [], "tried": 0}
+
+
+def test_a_path_search_gives_up_when_the_target_is_not_there(monkeypatch):
+    monkeypatch.setattr(lab, "call", lambda *_: {"error": "The request failed: refused"})
+    assert lab.find_paths("juice-shop:3000", lambda: None) == {"error": "The request failed: refused"}
 
 
 @pytest.mark.parametrize(
@@ -37,6 +68,7 @@ def test_a_path_search_comes_through(runner):
         b"5",
         b"[1, 2]",
         b"null",
+        b"{}",
         b'{"found": 5}',
         b'{"status": {"a": 1}}',
         b'{"status": "\\ud800"}',

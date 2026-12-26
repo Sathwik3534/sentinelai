@@ -15,8 +15,7 @@ def play(client, alice, engagement, monkeypatch):
 
     def play(answers, status=200):
         def answer(path, job):
-            page = job.get("url", "").removeprefix("http://juice-shop:3000")
-            return {"found": [], "tried": 1} if path == "/paths" else {"status": status, "body": answers.get(page, "")}
+            return {"status": status, "body": answers.get(job["url"].removeprefix("http://juice-shop:3000"), "")}
 
         monkeypatch.setattr(agent, "launch", agent.work)
         monkeypatch.setattr(lab, "call", answer)

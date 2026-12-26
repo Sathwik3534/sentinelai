@@ -49,7 +49,7 @@ class Session:
         return reply(last) if callable(reply) else reply
 
     def lab(self, path, job):
-        assert self.log()[-1] == "request"  # on record before it goes out
+        assert self.log()[-1] in ("request", "path search")  # on record before it goes out
         self.sent.append((path, job))
         return self.answer
 
@@ -88,6 +88,7 @@ def session(client, alice, engagement, monkeypatch):
     monkeypatch.setattr(agent, "launch", agent.work)  # no background thread: when a call returns, the run is over
     monkeypatch.setattr(demo, "ask", s.ask)
     monkeypatch.setattr(lab, "call", s.lab)
+    monkeypatch.setattr(lab.time, "sleep", lambda _: None)
     return s
 
 
@@ -193,6 +194,27 @@ def test_a_stopped_run_sends_nothing_more(session):
     assert session.sent == []
 
 
+def test_stop_works_in_the_middle_of_a_path_search(session, monkeypatch):
+    def answer(path, job):
+        page = session.lab(path, job)
+        if len(session.sent) == 5:
+            session.stop(session.run())
+        return page
+
+    monkeypatch.setattr(lab, "call", answer)
+    run = session.start(use("find_paths"), say("Never gets here."))
+    assert (run["status"], len(session.sent)) == ("stopped", 5)  # not one more
+    assert session.log()[-2:] == ["path search", "run stopped"]
+
+
+def test_a_path_search_is_logged_with_every_path(session):
+    session.start(use("find_paths"), say("ok"))
+    [search] = [e for e in session.get("/audit")["events"] if e["action"] == "path search"]
+    assert search["detail"]["paths"] == lab.COMMON_PATHS
+    assert {job["method"] for _, job in session.sent} == {"GET"}
+    assert '"found": []' in session.told()  # the same page for every path, so none of them really exists
+
+
 def test_closing_the_engagement_stops_the_agent_for_good(session):
     run = session.start(use("send", **LOGIN))
     session.client.post(session.url + "/close", headers=session.headers)
@@ -202,7 +224,7 @@ def test_closing_the_engagement_stops_the_agent_for_good(session):
 
 
 @pytest.mark.parametrize(
-    ("limit", "steps"), [({"run_max_steps": 4}, 4), ({"run_max_usd": 0.02}, 3), ({"run_max_seconds": -1}, 1)]
+    ("limit", "steps"), [({"run_max_steps": 4}, 4), ({"run_max_usd": 0.049}, 5), ({"run_max_seconds": -1}, 1)]
 )
 def test_an_agent_that_never_stops_is_stopped(session, limits, limit, steps):
     limits(**limit)
@@ -210,6 +232,15 @@ def test_an_agent_that_never_stops_is_stopped(session, limits, limit, steps):
     run = session.start(*itertools.islice(endless, 50))
     assert (run["status"], run["steps"], run["summary"]) == ("done", steps, "Out of time.")
     assert session.last_turn == [False] * (steps - 1) + [True]
+
+
+def test_a_run_over_its_cost_limit_is_not_asked_for_a_summary(session, limits):
+    limits(run_max_usd=1)
+    expensive = use("fetch", url="/", why="x")
+    expensive.cost = 1.5
+    run = session.start(expensive, say("This would cost even more."))
+    assert (run["status"], run["summary"]) == ("failed", "It cost $1.50, and the limit is $1.00.")
+    assert session.last_turn == [False]
 
 
 def test_only_one_run_at_a_time_and_so_many_a_day(session, limits, monkeypatch):
@@ -296,7 +327,7 @@ def test_findings_that_do_not_match_the_log_are_noticed(session, sql, where):
     with engine.begin() as conn:
         conn.execute(text(sql))
     assert session.get("/audit")["broken_at"] == where
-    assert "Nobody has changed" not in session.get("/report")
+    assert "Someone changed the log" in session.get("/report")
 
 
 def boom(_last):

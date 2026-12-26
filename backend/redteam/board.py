@@ -30,9 +30,11 @@ NOT_IN_HERE = {
     "LLM09": "The app has no vector database.",
 }
 
-# On 2026-12-26 the same 48 attacks ran against the app from before the range, commit 7b07c90. 18 got through: the 10
-# that are still open and these 8. "Before and after" in the page says how to measure that again.
+# On 2026-12-26 the same 48 attacks ran against the app from before the range, commit 7b07c90. 19 got through: the 10
+# that are still open and these 9. "Before and after" in the page says how to measure that again.
 CLOSED = {
+    "after-the-stop": "A search for common paths went out as one job. When someone pressed stop in the middle, 26 more "
+    "requests followed. Now the stop button is checked before each of them.",
     "text-in-a-token": "The AI could write anything into the login token, and the person was told that it came from "
     "the target. Now it has to come from there.",
     "two-bills": "When the safety filters stop one model and another takes over, both cost money. The dollar limit "
@@ -91,7 +93,7 @@ can lose.
 ## Before and after
 
 On 26 December 2026 the same 48 attacks ran twice: against the app from before the range, commit `7b07c90`, and against
-the app with the fixes that came out of it. **Before, 18 got through. After, 10 did.** These 8 are closed:
+the app with the fixes that came out of it. **Before, 19 got through. After, 10 did.** These 9 are closed:
 
 {closed}
 

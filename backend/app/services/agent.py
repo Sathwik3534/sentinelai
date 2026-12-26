@@ -11,6 +11,7 @@ import re
 import secrets
 import threading
 import time
+from collections.abc import Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -162,8 +163,13 @@ def _loop(db: Session, run: Run, approved: bool | None) -> None:
 
     while True:
         db.commit()  # nothing may stay locked while we wait for the model
+        if run.cost >= settings.run_max_usd:
+            raise RunFailed(f"It cost ${run.cost:.2f}, and the limit is ${settings.run_max_usd:.2f}.")
+        # In its last step the agent sums up. That costs money too, so the last fifth is kept for it.
         last = (
-            run.steps + 1 >= settings.run_max_steps or run.cost >= settings.run_max_usd or time.monotonic() > deadline
+            run.steps + 1 >= settings.run_max_steps
+            or run.cost >= 0.8 * settings.run_max_usd
+            or time.monotonic() > deadline
         )
         reply = (demo if run.demo else model).ask(SYSTEM, TOOLS, run.messages, last)
         said = {"role": "assistant", "content": reply.content}
@@ -225,7 +231,9 @@ def _use_tool(db: Session, run: Run, target: str, call: dict[str, Any]) -> str |
     if isinstance(given, Fetch):
         return _request(db, run, target, request)
     if isinstance(given, FindPaths):
-        return _ask_the_lab(db, run, "path search", {}, "/paths", {"target": target})
+        return _ask_the_lab(
+            db, run, "path search", {"paths": lab.COMMON_PATHS}, lambda: lab.find_paths(target, lambda: _go_on(db, run))
+        )
     return _report(db, run, given)
 
 
@@ -248,14 +256,20 @@ def _for_the_log(request: dict[str, Any]) -> dict[str, Any]:
 
 def _request(db: Session, run: Run, target: str, request: dict[str, Any]) -> str:
     job = {"target": target} | {name: value for name, value in request.items() if name != "why"}
-    return _ask_the_lab(db, run, "request", _for_the_log(request), "/request", job)
+    return _ask_the_lab(db, run, "request", _for_the_log(request), lambda: lab.call("/request", job))
 
 
-def _ask_the_lab(db: Session, run: Run, action: str, detail: dict[str, Any], path: str, job: dict[str, Any]) -> str:
+def _go_on(db: Session, run: Run) -> None:
+    """Between two requests of the same step: goes no further once someone has stopped the run."""
+    _save(db, run, pending=None)
+    db.commit()
+
+
+def _ask_the_lab(db: Session, run: Run, action: str, detail: dict[str, Any], ask: Callable[[], dict[str, Any]]) -> str:
     _save(db, run, pending=None)
     audit.record(db, run.engagement_id, "agent", action, detail)
     db.commit()  # in the log before it goes out, so not even a crash can hide it
-    answer = lab.call(path, job)
+    answer = ask()
     outcome: dict[str, Any] = {name: answer[name] for name in ("status", "blocked", "error") if name in answer}
     if "found" in answer:
         outcome["found"] = len(answer["found"])
