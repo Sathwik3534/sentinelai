@@ -175,3 +175,5 @@ npm run dev            # http://localhost:3000, passes /api/* on to http://local
 </details>
 
 Read on: [how to contribute](CONTRIBUTING.md), [how to report a security problem](SECURITY.md), the [roadmap](docs/ROADMAP.md) and the [devlog](docs/DEVLOG.md).
+
+SentinelAI is free to use and change under the [MIT license](LICENSE).
