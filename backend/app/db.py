@@ -20,7 +20,8 @@ def _make_engine(url: str) -> Engine:
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(
         url,
-        connect_args={"check_same_thread": False} if url.startswith("sqlite") else {},
+        # SQLite lets one writer in at a time. The others wait up to 30 seconds for their turn.
+        connect_args={"check_same_thread": False, "timeout": 30} if url.startswith("sqlite") else {},
         hide_parameters=True,  # errors get logged, and the values include emails and password hashes
     )
 
