@@ -1,5 +1,5 @@
 import Route from "@/components/Route";
-import { doorIsOpen, whereIs } from "@/lib/story";
+import { doorIsOpen, unanswered, whereIs } from "@/lib/story";
 import type { LogEntry, Run } from "@/lib/types";
 import styles from "./room.module.css";
 
@@ -19,7 +19,15 @@ export default function Gate({ events, status, children }: Request & { children:
         <Guard events={events} status={status} />
       </div>
       <div className={styles.door} data-open={open || undefined}>
-        {!open && <p>{status === "waiting" ? "This isn't sent before your yes." : "Nothing is on its way."}</p>}
+        {!open && (
+          <p>
+            {status === "waiting"
+              ? "This isn't sent before your yes."
+              : unanswered(events)
+                ? "A request may have been on its way when the last run ended."
+                : "Nothing is on its way."}
+          </p>
+        )}
       </div>
       {open && (
         <>

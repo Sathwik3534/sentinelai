@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { doorIsOpen, moodOf, tell, whereIs } from "./story.ts";
+import { doorIsOpen, moodOf, tell, unanswered, whereIs } from "./story.ts";
 
 const entry = (action, detail = {}) => ({ seq: 1, at: "2026-12-25T12:00:00Z", actor: "agent", action, detail });
 const REQUEST = { method: "POST", url: "http://juice-shop:3000/rest/user/login" };
@@ -68,6 +68,27 @@ test("the door to the target opens only for a request that is on its way", () =>
   assert.equal(doorIsOpen([approved, sent], "stopped"), false, "stopped before the answer came");
   assert.equal(doorIsOpen([sent], "waiting"), false, "the log is a moment older than the status");
   assert.equal(doorIsOpen([sent]), false, "no run");
+});
+
+test("a request that got no answer is never called finished", () => {
+  const sent = entry("request", REQUEST);
+  const answer = entry("answer", { status: 200 });
+  const [stopped, closed] = [entry("run stopped"), entry("engagement closed")];
+  const open = [
+    [sent, stopped], // the agent gives up then, so its answer never gets into the log
+    [sent, stopped, closed],
+    [entry("path search"), stopped],
+    [answer, sent, entry("run failed", { summary: "The lab runner didn't answer." })],
+  ];
+  const finished = [
+    [],
+    [sent, answer, stopped],
+    [sent, answer, entry("finding", { title: "x", severity: "low" }), entry("run done")],
+    [sent, answer, entry("approval needed", REQUEST), stopped],
+    [sent, answer, entry("approved", REQUEST), stopped], // it gets into the log before it goes out, so it never did
+  ];
+  for (const events of open) assert.equal(unanswered(events), true);
+  for (const events of finished) assert.equal(unanswered(events), false);
 });
 
 test("the eye follows the run", () => {
