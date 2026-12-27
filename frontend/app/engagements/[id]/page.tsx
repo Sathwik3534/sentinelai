@@ -5,13 +5,13 @@ import { use, useCallback, useEffect, useRef, useState } from "react";
 import Approval from "@/components/Approval";
 import AuditLog from "@/components/AuditLog";
 import CloseEngagement from "@/components/engagement/CloseEngagement";
+import Gate from "@/components/engagement/Gate";
 import styles from "@/components/engagement/room.module.css";
 import Runs from "@/components/engagement/Runs";
 import Stage from "@/components/engagement/Stage";
 import Eye from "@/components/Eye";
 import Findings from "@/components/Findings";
 import Jump from "@/components/Jump";
-import Route from "@/components/Route";
 import Shell, { ErrorBox } from "@/components/Shell";
 import { ApiError, useAuth } from "@/lib/auth";
 import { saveReport } from "@/lib/save";
@@ -134,64 +134,55 @@ function View({ url }: { url: string }) {
   return (
     <div className={styles.room}>
       <title>{`${asking ? "Your turn: " : ""}${engagement.name} | SentinelAI`}</title>
-      <div className="flex min-h-10 items-center justify-between gap-4">
-        <Link href="/dashboard" className="link text-dim">
-          All engagements
-        </Link>
-        {!engagement.closed_at && <CloseEngagement busy={!!busy} close={() => act("Closing the engagement", `${url}/close`)} />}
-      </div>
-      <div className="mt-1 flex flex-wrap items-baseline gap-x-5">
-        <h1 className="text-3xl wrap-anywhere">{engagement.name}</h1>
-        <p className="text-dim">Target {engagement.target}</p>
-      </div>
-
-      <div
-        className={`${styles.bar} -mx-5 mt-4 mb-6 flex flex-wrap items-center gap-x-6 border-y px-5 py-2.5 sm:-mx-8 sm:px-8 ${
-          asking ? "border-you bg-you text-void [&_:focus-visible]:outline-void" : "border-seam bg-void"
-        }`}
-      >
-        <p role="status" className={`min-h-11 content-center font-loud text-2xl font-bold sm:text-4xl ${TINTS[mood]}`}>
-          {engagement.closed_at ? "Closed" : wordFor(latest, mood)}
-        </p>
-        <div className="flex flex-wrap gap-x-6 max-sm:order-last max-sm:basis-full">
+      <div className={styles.head}>
+        <div className={styles.name}>
+          <Link href="/dashboard" className="link text-dim">
+            All engagements
+          </Link>
+          <h1 className="text-3xl wrap-anywhere">{engagement.name}</h1>
+          <p className="text-dim">Target {engagement.target}</p>
+        </div>
+        <div className={styles.tools}>
           {asking && (
-            <Jump to="request" className={`${styles.jump} underline decoration-2 underline-offset-4`}>
+            <Jump to="request" className={`${styles.jump} text-you underline decoration-2 underline-offset-4`}>
               See the request
             </Jump>
           )}
           {latest && !engagement.closed_at && (
-            <p className={asking ? "" : "text-dim"}>
+            <p>
               {latest.steps} of {latest.max_steps} steps.{" "}
               {latest.demo ? "The demo script is free." : `The AI cost about $${latest.cost.toFixed(2)}.`}
             </p>
           )}
           {log.broken_at !== null && (
-            <Jump to="log" className={`underline decoration-2 underline-offset-4 ${asking ? "" : "text-guard"}`}>
+            <Jump to="log" className="text-guard underline decoration-2 underline-offset-4">
               Someone changed the log or the findings
             </Jump>
           )}
+          {active && (
+            <button
+              disabled={busy === stop} // works at any time, also while something else is on its way
+              onClick={() => act("Stopping the agent", stop)}
+              className="btn btn-guard px-3.5 py-1.5"
+            >
+              Stop the agent
+            </button>
+          )}
+          {!engagement.closed_at && (
+            <CloseEngagement busy={!!busy} close={() => act("Closing the engagement", `${url}/close`)} />
+          )}
         </div>
-        {active && (
-          <button
-            disabled={busy === stop} // works at any time, also while something else is on its way
-            onClick={() => act("Stopping the agent", stop)}
-            className={`btn btn-guard ml-auto ${asking ? "border-void hover:border-void hover:bg-void" : ""}`}
-          >
-            Stop the agent
-          </button>
-        )}
       </div>
 
-      <div className={styles.wall} data-mood={mood}>
-        <div className={styles.eye}>
-          <Eye
-            mood={mood}
-            used={latest ? latest.steps / latest.max_steps : 0}
-            className="mb-5 aspect-[2.07] max-h-80 w-full"
-          />
-          <Route events={log.events} status={latest?.status} />
-        </div>
-
+      <Gate events={log.events} status={latest?.status}>
+        <Eye
+          mood={mood}
+          used={latest ? latest.steps / latest.max_steps : 0}
+          className="-order-1 mb-5 aspect-[2.07] max-h-80 w-full xl:mx-auto xl:mb-0 xl:h-46 xl:w-95"
+        />
+        <p role="status" className={`py-4 text-center font-loud text-4xl font-bold xl:py-2.5 ${TINTS[mood]}`}>
+          {engagement.closed_at ? "Closed" : wordFor(latest, mood)}
+        </p>
         <div id="request" ref={stage} tabIndex={-1} data-active={active || undefined} className={styles.stage}>
           {asking && latest.pending ? (
             <Approval
@@ -256,7 +247,9 @@ function View({ url }: { url: string }) {
             />
           </div>
         </div>
+      </Gate>
 
+      <div className={styles.under} data-quiet={asking || undefined}>
         <div className={styles.findings}>
           <Findings findings={findings} />
           {latest && (
@@ -279,7 +272,7 @@ function View({ url }: { url: string }) {
 }
 
 // The word has the colour of the eye
-const TINTS = { asleep: "text-dim", calm: "", busy: "text-agent", asking: "", alarm: "text-guard" };
+const TINTS = { asleep: "text-dim", calm: "", busy: "text-agent", asking: "text-you", alarm: "text-guard" };
 
 function wordFor(run: Run | undefined, mood: string) {
   if (!run) return "Asleep";

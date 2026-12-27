@@ -17,9 +17,16 @@ export default function Approval({
   const box = useRef<HTMLElement>(null);
   const [seen, setSeen] = useState(false);
   const [answered, setAnswered] = useState(false);
+  const answers = useRef<HTMLDivElement>(null);
+  const [low, setLow] = useState(false); // down in the window, where messages lie (see .notice in room.module.css)
   const sent = `${request.method} ${request.url}${request.body && `\n${request.content_type}\n\n${request.body}`}`;
 
   useEffect(() => whenSeen(box.current!, setSeen), []); // until then, the buttons are off
+  useEffect(() => {
+    const watch = new IntersectionObserver((seen) => setLow(seen.at(-1)!.isIntersecting), { rootMargin: "-60% 0px 0px" });
+    watch.observe(answers.current!);
+    return () => watch.disconnect();
+  }, []);
 
   const answer = async (approve: boolean) => {
     setAnswered(true);
@@ -63,7 +70,11 @@ export default function Approval({
       </p>
       <p className="text-dim">It may have been tricked, so judge the request and not the reason.</p>
       {/* Both weigh the same: the page must not push anybody to a yes */}
-      <div className="mt-5 mb-3 grid max-w-2xl grid-cols-2 gap-3">
+      <div
+        ref={answers}
+        data-low={low || undefined}
+        className="mt-5 mb-3 grid max-w-2xl grid-cols-2 gap-3 [anchor-name:--answers]"
+      >
         <button aria-disabled={locked} onClick={() => locked || answer(true)} className="btn border-you py-3">
           Approve and send
         </button>

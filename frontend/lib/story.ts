@@ -57,6 +57,21 @@ export function whereIs(events: LogEntry[], status?: Run["status"]): { stop: (ty
   return { stop: "agent", held: false };
 }
 
+/**
+ * The door to the target (see Gate.tsx). It follows the log, not the click on "Approve", so the page never claims more
+ * than what really happened.
+ */
+export function doorIsOpen(events: LogEntry[], status?: Run["status"]) {
+  const { stop } = whereIs(events, status);
+  return status === "running" && (stop === "runner" || stop === "target");
+}
+
+/** Whether the latest request got no answer. When a run ends before it comes, nobody knows if the request arrived. */
+export function unanswered(events: LogEntry[]) {
+  const last = events.findLast(({ action }) => ["request", "path search", "answer"].includes(action));
+  return last !== undefined && last.action !== "answer";
+}
+
 /** What the Sentinel looks like (see Eye.tsx). */
 export function moodOf(run: Pick<Run, "status"> | undefined, events: LogEntry[]) {
   if (!run || run.status === "stopped") return "asleep";

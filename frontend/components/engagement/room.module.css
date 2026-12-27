@@ -1,14 +1,37 @@
 /* A control room uses the whole screen, not only the column in which Shell.tsx puts a page */
 main:has(> .room) {
+  --edge: 20px; /* the padding that Shell.tsx gives a page */
   max-width: 120rem;
   padding-top: 16px;
 }
+@media (width >= 40rem) {
+  main:has(> .room) { --edge: 32px; }
+}
 
-.bar { container-type: scroll-state; }
+.head { display: contents; }
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 20px;
+}
+.name a { flex-basis: 100%; }
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin: 12px calc(-1 * var(--edge)) 24px;
+  padding: 10px var(--edge);
+  border-block: 1px solid var(--color-seam);
+  background: var(--color-void);
+  container-type: scroll-state;
+}
 .notice { position: relative; }
 /* On a low screen, or at a zoom of 400%, nothing sticks. It would cover the request and its buttons. */
 @media (height >= 32rem) {
-  .bar {
+  /* Stays in sight, so the agent can be stopped from anywhere on the page */
+  .tools {
     position: sticky;
     top: 0;
     z-index: 10;
@@ -20,11 +43,23 @@ main:has(> .room) {
     left: 20px;
     z-index: 20;
   }
+  /* It must not lie on the two answers. While they are where it would be, it stands above them. */
+  .stage { position: relative; }
+  .stage:has([data-low]) .notice {
+    position: absolute;
+    inset-inline: max(0px, 100% - 420px) 0;
+    bottom: 12rem; /* for browsers without anchor() */
+    bottom: calc(anchor(--answers top) + 12px);
+    z-index: 1; /* and never on the bar */
+  }
   /* What gets the focus or is jumped to must not hide under the bar, which has more lines on a phone */
   html:has(.room) { scroll-padding-top: 144px; }
 }
+/* Here the bar's two buttons don't fit beside each other */
+@media (width < 24rem) and (height >= 32rem) {
+  html:has(.room) { scroll-padding-top: 204px; }
+}
 @media (width >= 40rem) and (height >= 32rem) {
-  html:has(.room) { scroll-padding-top: 96px; }
   .notice {
     right: calc(32px + var(--dock, 0px)); /* beside the helper, not under it */
     left: auto;
@@ -38,48 +73,175 @@ main:has(> .room) {
   .jump + * { display: none; }
 }
 
-.wall {
+/* On a small screen the eye, the route and the request stand below each other */
+.gate {
   display: grid;
-  column-gap: 48px;
-  grid-template: "eye" "stage" "findings" "log" "runs" / minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
-.wall > * + * { margin-top: 40px; }
-.eye { grid-area: eye; }
-.stage { grid-area: stage; }
-.findings { grid-area: findings; }
-.log {
-  grid-area: log;
-  scroll-margin-top: 24px; /* on a phone the bar has one line more when the log was changed */
-}
-.runs { grid-area: runs; }
+.you { display: contents; }
+.side, .door, .behind { display: none; }
 /* The same height for every step, so the log below doesn't hop up and down while the agent works */
 .stage[data-active] > section { min-height: 284px; }
 
-@media (width >= 64rem) {
-  .wall {
-    grid-template:
-      "eye stage" auto
-      "eye log" auto
-      "findings log" auto
-      "runs log" 1fr / minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .wall > .stage { margin-top: 0; }
-  /* Keeps looking at you while you read a long request */
-  .eye {
-    position: sticky;
-    top: 92px;
-    align-self: start;
-  }
+.under {
+  display: grid;
+  gap: 40px 48px;
+  grid-template: "findings" "log" "runs" / minmax(0, 1fr);
+  margin-top: 40px;
 }
-@media (width >= 106rem) {
-  .wall {
-    grid-template:
-      "eye stage log" auto
-      "findings findings log" auto
-      "runs runs log" 1fr / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .wall > .log { margin-top: 0; }
+.findings { grid-area: findings; }
+.log { grid-area: log; }
+.runs { grid-area: runs; }
+/* It's your turn: the only colour left is yours */
+.under[data-quiet] { filter: grayscale(1); }
+@media (width >= 64rem) {
+  .under { grid-template: "findings log" auto "runs log" 1fr / minmax(0, 1fr) minmax(0, 1fr); }
 }
 
-/* It's your turn: the only colour left is yours */
-.wall[data-mood="asking"] :is(.findings, .log, .runs) { filter: grayscale(1); }
+/* With enough room, the way of the request is the page: five columns, and yours is the wide one. The chat helper takes
+   that room when it stands beside the page, see helper.module.css. */
+@media (width >= 80rem) {
+  html:not(:has([id="helper"][open])) {
+    main:has(> .room) { padding-top: 0; }
+    .head {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      margin-inline: calc(-1 * var(--edge));
+      padding: 16px var(--edge);
+      border-bottom: 1px solid var(--color-seam);
+      background: var(--color-void);
+      container-type: scroll-state;
+    }
+    .name { flex: 1; }
+    .name a { flex-basis: auto; order: 1; }
+    /* Now the whole head is the bar */
+    .tools {
+      position: static;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      container-type: normal;
+    }
+
+    .gate {
+      grid-template: 244px auto / minmax(0, 1.45fr) minmax(0, 1.33fr) minmax(32rem, 3.78fr) repeat(2, minmax(166px, 1fr));
+      margin-inline: calc(-1 * var(--edge));
+      border-bottom: 1px solid var(--color-seam);
+    }
+
+    /* Route.tsx, with a column for each station. Every station draws the line to the next one, because they differ in width. */
+    .gate > ol {
+      grid-area: 1 / 1 / 2 / -1;
+      grid-template-columns: subgrid;
+      text-align: left;
+    }
+    .gate > ol::before, .gate > ol::after { display: none; }
+    .gate [data-name] {
+      --x: 24px;
+      grid-template-columns: auto 1fr;
+      align-content: start;
+      align-items: baseline;
+      column-gap: 8px;
+      padding: 80px 0 0 var(--x);
+    }
+    .gate [data-name]:first-child { --x: var(--edge); }
+    .gate [data-name]::before {
+      grid-column: 1 / -1;
+      justify-self: start;
+      margin-bottom: 84px;
+    }
+    .gate [data-name] span:first-child { font-size: 1.25rem; }
+    .gate [data-name]::after {
+      content: "";
+      position: absolute;
+      top: 88px;
+      right: -24px;
+      left: calc(var(--x) + 20px);
+      height: 4px;
+      background: var(--color-seam);
+      mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 8px);
+    }
+    .gate [data-name]:has(~ [aria-current])::before { border-color: var(--lamp); }
+    .gate [data-name]:has(~ [aria-current])::after { background: var(--lamp); }
+    .gate [aria-current]::before {
+      background: linear-gradient(var(--lamp) 0 0) center / 10px 10px no-repeat var(--color-void);
+    }
+    /* Your lamp is the eye. The line ends in it from the left and goes on to the right. */
+    .gate [data-name="you"]::before, .gate [data-name="you"] span { opacity: 0; }
+    .gate [data-name="you"]::after { left: var(--x); }
+    .gate [data-name="target"]::after { display: none; }
+    .gate [data-name="you"][aria-current]::after {
+      background: linear-gradient(90deg, var(--lamp) 50%, var(--color-seam) 0);
+    }
+
+    .you {
+      position: relative;
+      display: block;
+      grid-area: 1 / 3 / 3 / 4;
+      padding: 0 24px 32px;
+      border-inline: 1px solid var(--color-seam);
+    }
+    .side {
+      display: grid;
+      grid-row: 2;
+      align-content: start;
+      gap: 12px;
+      padding: 0 24px 32px;
+    }
+    .you + .side { padding-left: var(--edge); }
+
+    /* A roller door in front of the last two stations. Rolled up, only its lower edge shows. */
+    .door {
+      display: grid;
+      grid-area: 2 / 4 / 3 / 6;
+      place-items: center;
+      border-top: 6px solid color-mix(in srgb, var(--color-dim) 62%, var(--color-void));
+      background: repeating-linear-gradient(var(--color-hull) 0 17px, var(--color-seam) 17px 18px, var(--color-void) 18px 22px);
+      clip-path: inset(0);
+      transition: clip-path 0.5s steps(8);
+    }
+    .door[data-open] { clip-path: inset(0 0 calc(100% - 34px)); }
+    .door p {
+      position: sticky; /* in sight next to a long request too */
+      top: 96px;
+      bottom: 24px;
+      margin-inline: 24px;
+      padding: 12px 18px;
+      border: 1px solid var(--color-seam);
+      background: var(--color-void);
+      text-align: center;
+      text-wrap: balance;
+    }
+    .behind {
+      display: block;
+      grid-area: 2 / 4;
+      padding: 56px 12px 32px 24px;
+    }
+    .behind + .behind { grid-column: 5; }
+    /* Windows contrast themes take our colours away */
+    @media (forced-colors: active) {
+      .gate [aria-current]::before { background: Highlight; }
+    }
+    .under { margin-top: 24px; }
+  }
+}
+@media (width >= 80rem) and (height >= 32rem) {
+  html:not(:has([id="helper"][open])) {
+    .head {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    /* In front of the door, where it can't cover the buttons */
+    .notice {
+      position: fixed;
+      inset-inline: auto 24px;
+      bottom: 20px;
+      width: 284px;
+      z-index: 20;
+    }
+  }
+}
