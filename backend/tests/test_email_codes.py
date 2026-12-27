@@ -251,6 +251,7 @@ def test_nobody_can_use_up_the_mails_of_a_whole_day(client):
     answers = [forgot(client, f"person{n}@example.com").status_code for n in range(12)]
     assert answers == [202] * 10 + [429] * 2
     assert len(MAILS) == 10
+    assert len(auth.mail_limiter_email._hits) == 10  # refused ones leave nothing behind that could fill the memory
 
 
 def test_a_broken_mail_server_is_admitted_and_gives_nothing_away(client, registered, monkeypatch):

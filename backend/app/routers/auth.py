@@ -120,8 +120,11 @@ def _reuse_detected(db: Session, family_id: str) -> JSONResponse:
 def _mail_code(db: Session, request: Request, purpose: Purpose, email: str, password: str | None = None) -> CodeSentOut:
     """Only the text of the mail depends on whether the address has an account. The answer and the time it takes would
     tell a stranger, so both stay the same."""
-    # In this order, so that asking again and again for one address doesn't use up the limit for everyone
-    if wait := mail_limiter_email.hit(email) or mail_limiter_ip.hit(_client_ip(request)):
+    ip = _client_ip(request)
+    wait = mail_limiter_ip.hit(ip)
+    if not wait and (wait := mail_limiter_email.hit(email)):
+        mail_limiter_ip.undo(ip)  # or asking again and again for one address would use up the limit for everyone
+    if wait:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many mails", headers={"Retry-After": str(wait)})
 
     has_account = db.scalar(select(User.id).where(User.email == email)) is not None
