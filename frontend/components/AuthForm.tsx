@@ -84,7 +84,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
     if (ready && user) router.replace("/dashboard");
   }, [ready, user, router]);
 
-  /** Not a page of its own: a code only works together with the ticket, and that never leaves this window. */
+  /** Not a page of its own: a code only works together with its ticket, and only this window has that. */
   function go(screen: Screen, note?: string) {
     setPlace({ screen, moved: true, note });
     if (screen === "login" || screen === "forgot") setPassword("");

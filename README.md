@@ -114,7 +114,7 @@ The [threat model](docs/THREAT_MODEL.md) lists the threats we know, how each one
 | Brute force | Sliding-window limits per email and per IP, counted before the password check so parallel guesses can't slip past; `Retry-After` |
 | User enumeration | Signing in, signing up and "Forgot your password?" answer the same with and without an account, and do the same slow work, so the time doesn't tell either. Only the mail says more, and that goes to the owner of the address |
 | An account under a stranger's address | There is no account until the code from the mail comes back, from the window that asked for it |
-| Someone gets in through "Forgot your password?" | A code is 8 random characters, with 5 tries and 10 minutes. It works once, and only together with a ticket that never leaves the window that asked. Parallel guesses don't get more tries, and the database only has hashes of both |
+| Someone gets in through "Forgot your password?" | A code is 8 random characters, with 5 tries and 10 minutes. It works once, and only together with a ticket that nobody but the asking window has. Parallel guesses don't get more tries, and the database only has hashes of both |
 | Someone knows your password, and you set a new one | That ends every login and every other code, even a login that is on its way at that moment. You get a mail about it |
 | The app is used to flood a mailbox | 3 mails per address in 15 minutes, and 10 an hour per IP |
 | Codes are read on their way to the mail server | Encrypted from the first byte, and only to a server that proves its name |
