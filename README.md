@@ -143,7 +143,7 @@ The [threat model](docs/THREAT_MODEL.md) lists the threats we know, how each one
 
 ## Work on it
 
-You need Python 3.13 and Node 22.18 or newer. Set up once:
+You need Python 3.13, Node 22.18 or newer, and Chrome for the browser test. Set up once:
 
 ```bash
 cd backend
@@ -163,6 +163,7 @@ python -m redteam             # attack our own controls: no Docker, no API key, 
 python -m evals --email you@example.com --reset-lab   # score the agent, needs the running app and your account in it
 cd ../frontend
 npm test
+npm run test:browser          # builds the app and opens it in Chrome: does anything lie on the two answers?
 ```
 
 <details>

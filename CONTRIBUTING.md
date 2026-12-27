@@ -24,7 +24,7 @@ cd ../frontend
 npm run lint
 npm run typecheck
 npm test
-npm run build
+npm run test:browser   # builds the app and opens it in your Chrome
 ```
 
 - One topic per pull request, with a test that fails without your change.
