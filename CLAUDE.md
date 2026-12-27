@@ -79,7 +79,7 @@ docker compose up --build
 - Database: every change to `app/models.py` needs a migration. Read the generated file before committing it: Alembic sees a renamed column as drop + add, which deletes its data.
 - Frontend: authed calls go through `useAuth().api`. Never store tokens in localStorage.
 - Agent: nothing important may depend on the model behaving. A new tool needs a scope check, a log entry and an attack in `redteam/attacks.py`. If it can change something on the target, it needs approval. The stop button is checked before every single request.
-- Look: colours say who acts (green: you, blue: agent, red: guard) and are never decoration. Text from the model or the target only appears through `<Quote>`, in the machine typeface. No `style` attributes, the CSP blocks them.
+- Look: colours say who acts (green: you, blue: agent, red: guard) and are never decoration. Text from the model or the target only appears through `<Quote>`, in the machine typeface. No `style` attributes, the CSP blocks them. Nothing may cover the two answers of a request, or a layout mistake pushes people to a yes.
 - Words on a page are claims. Only promise what a test proves, and update README, THREAT_MODEL and the start page when that changes.
 - Commits: Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `ci:`, `sec:`).
 - Branch per task: `day-XX-short-name`, merged via PR (good GitHub history).

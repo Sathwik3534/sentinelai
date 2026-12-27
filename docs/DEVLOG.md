@@ -316,3 +316,19 @@ A review by hand found one more: after a sign-out, the old token went on working
 - A code beats a link here. A link needs the app's address in it, and tricking an app into putting another one there is a classic attack. And nobody should get used to clicking on links in mails about passwords.
 - An app password for Gmail gives access to the Google account, not just to sending. For an app that only sends, a key that can only send is the better one.
 - There are public rules for all of this, for example [from OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html) and [from NIST](https://pages.nist.gov/800-63-4/sp800-63b.html). Reading them first saved me a few mistakes.
+
+## 2026-12-27 · A door to the target
+
+**What:** The page of a running test has a new layout. I stand in the middle, with the agent and the guard on my left. On my right is a door to the target, and it only opens while a request is on its way.
+
+**Why:** The most important rule of this app is that nothing that could change the target goes out without a person's yes. Until now you had to read that. Now you can see it.
+
+**Found and fixed before it went in:**
+- In smaller windows, an error message could cover "Decline" and leave "Approve and send" free. Nobody wanted that, but it works like the websites that hide the "No" on purpose. Now a message stands above the two buttons. A script scrolled through the page in 13 window sizes and found no spot where it covers one of them.
+- After a stop, the door said "Nothing is on its way". But a stopped run never logs the answer to its last request, so the app can't know that. Now it says that a request may have been on its way.
+- While the agent tries a list of common paths, dozens of requests go out. The door called them "the request".
+
+**Learned:**
+- The layout is part of the security. A person can only say no if they see the button for it.
+- "I don't see anything" and "there isn't anything" are two different sentences. An honest page doesn't mix them up.
+- One of my checks said that all was fine, but it had never touched the button. A check only counts once I've seen it fail.

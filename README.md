@@ -4,7 +4,7 @@
 
 An AI agent that looks for security holes in a web app, on a short leash. Code checks every request. The agent opens pages on its own, and sends nothing else without a person's yes.
 
-![A run from start to finish: the helper prepares a test, the agent looks around, asks before it sends a login request, gets a yes and proves a critical hole](docs/demo.gif)
+![A run from start to finish: the helper prepares a test, the agent looks around and asks before it sends a login request. A door to the target stays shut until the yes. Then the agent proves a critical hole](docs/demo.gif)
 
 The target is [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/), an app made vulnerable on purpose, in a lab without internet. A web page can talk an AI into anything, so the design assumes that this has already happened. Where the agent may go, what needs a yes and when it has to stop is enforced outside the model.
 
