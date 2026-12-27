@@ -43,6 +43,15 @@ main:has(> .room) {
     left: 20px;
     z-index: 20;
   }
+  /* It must not lie on the two answers. While they are where it would be, it stands above them. */
+  .stage { position: relative; }
+  .stage:has([data-low]) .notice {
+    position: absolute;
+    inset-inline: max(0px, 100% - 420px) 0;
+    bottom: 12rem; /* for browsers without anchor() */
+    bottom: calc(anchor(--answers top) + 12px);
+    z-index: 1; /* and never on the bar */
+  }
   /* What gets the focus or is jumped to must not hide under the bar, which has more lines on a phone */
   html:has(.room) { scroll-padding-top: 144px; }
 }
@@ -225,8 +234,11 @@ main:has(> .room) {
     }
     /* In front of the door, where it can't cover the buttons */
     .notice {
-      right: 24px;
+      position: fixed;
+      inset-inline: auto 24px;
+      bottom: 20px;
       width: 284px;
+      z-index: 20;
     }
   }
 }
