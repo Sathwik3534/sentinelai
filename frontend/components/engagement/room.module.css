@@ -205,6 +205,9 @@ main:has(> .room) {
     }
     .door[data-open] { clip-path: inset(0 0 calc(100% - 34px)); }
     .door p {
+      position: sticky; /* in sight next to a long request too */
+      top: 96px;
+      bottom: 24px;
       margin-inline: 24px;
       padding: 12px 18px;
       border: 1px solid var(--color-seam);

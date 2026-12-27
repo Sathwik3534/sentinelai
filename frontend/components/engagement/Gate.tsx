@@ -31,7 +31,9 @@ export default function Gate({ events, status, children }: Request & { children:
       </div>
       {open && (
         <>
-          <p className={styles.behind}>It&apos;s sending the request.</p>
+          <p className={styles.behind}>
+            {events.at(-1)?.action === "path search" ? "It's trying one path after the other." : "It's sending the request."}
+          </p>
           <p className={`${styles.behind} text-dim`}>No answer yet.</p>
         </>
       )}
