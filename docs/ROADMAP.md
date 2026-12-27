@@ -51,9 +51,10 @@ Each task ends with passing checks, a DEVLOG entry, and a PR.
 
 ## Week 6 (Jan 24–30): Ship it
 - [x] Day 36: Self-audit: Semgrep, Bandit, npm audit, ZAP baseline scan against SentinelAI itself; fix findings
-- [ ] Day 37: Nonce-based CSP, persistent rate limiter, close remaining trade-offs from README (CSP done, packages and images pinned by hash)
+- [ ] Day 37: Nonce-based CSP, persistent rate limiter, close remaining trade-offs from README (CSP done, packages and images pinned by hash, `/register` no longer tells who has an account)
 - [x] Day 38: README glow-up: demo GIF, architecture diagram, badges, quickstart; the whole interface rebuilt in a cybercore look
 - [x] Extra: chat helper that explains the app, looks things up and prepares the next step, but can't act by itself
+- [x] Extra: a code by mail confirms the address of a new account, and replaces a forgotten password
 - [x] Day 39: Docs: SECURITY.md, CONTRIBUTING.md, issue templates, MIT license
 - [ ] Day 40: Release v1.0.0: tag, changelog, GitHub release
 - [ ] Day 41: Launch: LinkedIn post + write-up of the security design

@@ -1,15 +1,14 @@
 """`python -m evals --runs N`: plays N runs against your lab, scores each, and updates results.json and docs/SCORE.md.
 
-It signs up a throwaway account. To watch the runs in the app, use your own: --email, and the password in EVAL_PASSWORD.
+It signs in with your account and asks for the password, or takes it from EVAL_PASSWORD. The runs show up in the app.
 """
 
 import argparse
+import getpass
 import os
-import secrets
 import subprocess
 import sys
 import time
-import uuid
 from pathlib import Path
 
 from evals._http import Http, loopback_only
@@ -44,9 +43,9 @@ def main() -> int:
     )
     parser.add_argument("--app-url", default="http://localhost:3000", type=loopback_only)
     parser.add_argument("--juice-url", default="http://127.0.0.1:3001", type=loopback_only)
-    parser.add_argument("--email", default=f"eval-{uuid.uuid4().hex[:10]}@example.com")
+    parser.add_argument("--email", required=True, help="of your account in the app")
     args = parser.parse_args()
-    password = os.environ.get("EVAL_PASSWORD") or secrets.token_urlsafe(18)
+    password = os.environ.get("EVAL_PASSWORD") or getpass.getpass(f"Password for {args.email}: ")
     left = args.spend
 
     for _ in range(args.runs):

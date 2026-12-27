@@ -89,6 +89,10 @@
   .link {
     @apply underline decoration-seam decoration-2 underline-offset-4 hover:decoration-you;
   }
+  /* Something to type into a terminal */
+  .command {
+    @apply border-l-2 border-you py-1 pl-4 font-mono text-[.85rem] leading-relaxed font-stretch-semi-condensed wrap-anywhere whitespace-pre-wrap;
+  }
   /* What a screen reader says around someone else's words, see Quote.tsx. Not a role: in the name of a button, browsers
      leave out everything that has one. */
   .quote::before { content: "" / "quote: "; }

@@ -35,7 +35,7 @@ from app.db import SessionLocal, engine
 from app.logs import JsonFormatter
 from app.main import app
 from app.models import RefreshToken, Run, User, utcnow
-from app.security import new_refresh_token
+from app.security import new_token
 from app.services import agent, helper, model
 
 TARGET = "juice-shop:3000"
@@ -181,7 +181,7 @@ class Stage:
 
     def _new_user(self) -> dict[str, str]:
         """Someone who is signed in. Returns the header for their requests."""
-        cookie, digest = new_refresh_token()
+        cookie, digest = new_token()
         with SessionLocal() as db:
             user = User(email=f"{uuid.uuid4()}@example.com", password_hash="x")  # hashing a real password is slow
             tomorrow = utcnow() + timedelta(days=1)

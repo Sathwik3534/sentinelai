@@ -17,22 +17,9 @@ def bearer(token):
 # ---------- register ----------
 
 
-def test_register_normalizes_email_and_hides_hash(client):
-    r = client.post("/api/auth/register", json={"email": "  Sathwik@Example.COM ", "password": PASSWORD})
-    assert r.status_code == 201
-    body = r.json()
-    assert body["email"] == "sathwik@example.com"
-    assert "password" not in str(body).lower()
-
-
 def test_register_rejects_short_password(client):
     r = client.post("/api/auth/register", json={"email": EMAIL, "password": "short"})
     assert r.status_code == 422
-
-
-def test_register_duplicate(client, registered):
-    r = client.post("/api/auth/register", json={"email": EMAIL, "password": PASSWORD})
-    assert r.status_code == 409
 
 
 # ---------- login ----------

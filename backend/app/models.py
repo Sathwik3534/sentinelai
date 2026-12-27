@@ -72,6 +72,20 @@ class RefreshToken(Base):
     user: Mapped[User] = relationship(back_populates="refresh_tokens")
 
 
+class EmailCode(Base):
+    """A code that we mailed and that hasn't come back yet. A new account is only this row until then."""
+
+    __tablename__ = "email_codes"
+
+    ticket_hash: Mapped[str] = mapped_column(String(64), primary_key=True)  # SHA-256 of what the asking browser has
+    purpose: Mapped[str] = mapped_column(String(10))  # "register" or "reset"
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    password_hash: Mapped[str | None] = mapped_column(String(255))  # of the new account
+    code_hash: Mapped[str] = mapped_column(String(255))  # as slow as a password's: a code is short enough to guess
+    tries_left: Mapped[int] = mapped_column(default=5)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
 class Engagement(Base):
     """One authorised test of one lab target. The target never changes: a wider scope means a new engagement."""
 

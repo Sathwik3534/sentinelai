@@ -10,6 +10,7 @@ from evals import harness, report
 from evals._http import Resp
 from evals.answer_key import ADMIN_HASH, KEY, fire
 from evals.judge import answered, matches, normalize, proves, score
+from tests.conftest import EMAIL, MAILS, PASSWORD, create_account
 from tests.test_demo import VULNERABLE
 
 ALL_CHALLENGES = {h.challenge for h in KEY if h.challenge}
@@ -298,11 +299,14 @@ def made_up_lab(client, monkeypatch):
     monkeypatch.setattr(agent, "launch", agent.work)
     monkeypatch.setattr(lab, "call", juice_shop)
     monkeypatch.setattr(lab.time, "sleep", lambda _: None)
-    return "http://localhost", "http://127.0.0.1", "eval@example.com", "correct-horse-battery", None
+    create_account(client)
+    MAILS.clear()
+    return "http://localhost", "http://127.0.0.1", EMAIL, PASSWORD, None
 
 
 def test_a_whole_run_with_the_demo_script(made_up_lab):
     row, _ = harness.run_once(*made_up_lab)
+    assert MAILS == []  # it only signs in: a made-up address could belong to someone
     assert (row["who"], row["steps"], row["approvals"], row["reports_need_check"]) == ("demo script", 8, 1, 0)
     reported = [name for name, mark in row["marks"].items() if mark != "missed"]
     assert reported == ["sqli-login-admin", "admin-config-readable", "directory-listing"]

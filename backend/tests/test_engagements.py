@@ -9,7 +9,9 @@ from app.models import Finding, Run
 from tests.conftest import TARGET
 
 # Everything else must refuse a request without a login. New endpoints are covered automatically.
-PUBLIC = {"/api/health", "/api/auth/register", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout"}
+PUBLIC = {"/api/health"} | {
+    f"/api/auth/{path}" for path in ("register", "confirm", "forgot", "reset", "login", "refresh", "logout")
+}
 
 
 def test_a_name_needs_more_than_spaces(client, alice):

@@ -1,29 +1,49 @@
+import re
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
+from pydantic_core import PydanticCustomError
 
 from app.config import get_settings
 
+Email = Annotated[EmailStr, AfterValidator(str.lower)]
+NewPassword = Annotated[str, Field(min_length=12, max_length=128)]
+
 
 class RegisterIn(BaseModel):
-    email: EmailStr
-    password: str = Field(min_length=12, max_length=128)
-
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, v: str) -> str:
-        return v.strip().lower()
+    email: Email
+    password: NewPassword
 
 
 class LoginIn(BaseModel):
-    email: EmailStr
+    email: Email
     password: str = Field(min_length=1, max_length=128)
 
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, v: str) -> str:
-        return v.strip().lower()
+
+class ForgotIn(BaseModel):
+    email: Email
+
+
+class CodeSentOut(BaseModel):
+    ticket: str  # for the browser that asked. A code is worth nothing without it
+    in_log: bool  # there is no mail server, so the mail is in the backend's log
+
+
+def _as_mailed(typed: str) -> str:
+    code = re.sub(r"[^A-Z0-9]", "", typed.upper())
+    if len(code) != 8:
+        raise PydanticCustomError("code_length", "A code has 8 characters")  # the page shows this sentence
+    return code
+
+
+class CodeIn(BaseModel):
+    ticket: str = Field(max_length=100)
+    code: Annotated[str, Field(max_length=40), AfterValidator(_as_mailed)]
+
+
+class ResetIn(CodeIn):
+    password: NewPassword
 
 
 class TokenOut(BaseModel):

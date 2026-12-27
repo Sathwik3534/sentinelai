@@ -49,12 +49,15 @@ Each one was proven against this exact Juice Shop version. `python -m evals.answ
 
 ## Run it yourself
 
-Start everything with `docker compose up --build`. Then, with the Python environment from the README:
+Start everything with `docker compose up --build` and create an account. Then, with the Python environment
+from the README:
 
 ```bash
 cd backend
-python -m evals --reset-lab                      # one run
-python -m evals --reset-lab --runs 3 --spend 4   # with an API key: three runs, if the money lasts
+# one run
+python -m evals --email you@example.com --reset-lab
+# with an API key: three runs, if the money lasts
+python -m evals --email you@example.com --reset-lab --runs 3 --spend 4
 ```
 
 `--reset-lab` restarts Juice Shop first, so that old successes don't count. The command only talks to this

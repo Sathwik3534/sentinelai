@@ -24,7 +24,7 @@ body:
     id: log
     attributes:
       label: What do the logs say?
-      description: "`docker compose logs backend runner`. They hold no passwords or tokens, but have a look before you post them."
+      description: "`docker compose logs backend runner`. They hold no passwords or tokens. But without a mail server, the mails are in there, with addresses and codes. So have a look before you post them."
       render: text
   - type: input
     id: system

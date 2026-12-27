@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 
@@ -19,8 +21,18 @@ def test_refused_input_is_not_repeated(client):
     assert "too-short" not in r.text
 
 
-@pytest.mark.parametrize("path", ["/api/auth/login", "/api/auth/register"])
-def test_text_that_is_not_real_text_is_refused(client, path):
-    half_a_character = '{"email": "\\ud800@example.com", "password": "\\ud800"}'
-    r = client.post(path, content=half_a_character, headers={"Content-Type": "application/json"})
-    assert r.status_code == 422
+@pytest.mark.parametrize(
+    ("broken", "paths"),
+    [
+        ("email", ["login", "register", "forgot"]),
+        ("password", ["login", "register", "reset"]),
+        ("ticket", ["confirm", "reset"]),
+        ("code", ["confirm", "reset"]),
+    ],
+)
+def test_text_that_is_not_real_text_is_refused(client, broken, paths):
+    form = {"email": "a@example.com", "password": "correct-horse-battery", "ticket": "T", "code": "2222-2222"}
+    half_a_character = json.dumps(form | {broken: "\ud800" + form[broken]})
+    for path in paths:
+        r = client.post(f"/api/auth/{path}", content=half_a_character, headers={"Content-Type": "application/json"})
+        assert r.status_code == 422, path

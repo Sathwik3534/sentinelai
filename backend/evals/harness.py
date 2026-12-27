@@ -36,10 +36,6 @@ class App:
         self.password = password
         self.token: str | None = None
 
-    def register(self) -> None:
-        body = json.dumps({"email": self.email, "password": self.password})
-        self.http.request("POST", "/api/auth/register", body, {"Content-Type": "application/json"})  # 409 is fine
-
     def _login(self) -> None:
         body = json.dumps({"email": self.email, "password": self.password})
         resp = self.http.request("POST", "/api/auth/login", body, {"Content-Type": "application/json"})
@@ -81,7 +77,6 @@ def run_once(
         raise LabBusy(sorted(already))
 
     app = App(app_url, email, password)
-    app.register()
     limits = app.authed("GET", "/api/limits").json()  # before anything starts that could cost money
     if not limits["demo"] and (allowed or 0) < limits["max_usd"]:
         raise SpendNeeded(f"One run with Claude can cost about ${limits['max_usd']:.2f}")
