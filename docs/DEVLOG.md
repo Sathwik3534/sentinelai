@@ -332,3 +332,28 @@ A review by hand found one more: after a sign-out, the old token went on working
 - The layout is part of the security. A person can only say no if they see the button for it.
 - "I don't see anything" and "there isn't anything" are two different sentences. An honest page doesn't mix them up.
 - One of my checks said that all was fine, but it had never touched the button. A check only counts once I've seen it fail.
+
+## 2026-12-27 · A test with a real browser
+
+**What:** Before anything gets into `main`, GitHub now opens the app in a real Chrome. A request waits for a yes or no, the server breaks down, and two error messages show up. Then the test scrolls past the two buttons in five window sizes. If anything lies on "Approve and send" or "Decline", the check turns red, and nobody can merge. Not even me.
+
+**Why:** Earlier today I fixed an error message that could cover "Decline". But only a script on my laptop knew about it. The next change to the layout could have brought the bug back, and nobody would have noticed. My other tests can't see it, because they have no screen.
+
+**How I know that it works:** A green test can also mean that it looks at nothing. So I broke the page on purpose, in seven ways:
+
+| What I did to the page | Window sizes that turned red |
+|---|---|
+| Put the old bug back | 4 of 5 |
+| Took out the rule that moves the message | 4 of 5 |
+| Stopped watching where the buttons are | 4 of 5 |
+| Watched too small a part of the window | 3 of 5 |
+| Made the message too wide for its place | 1 of 5 |
+| Hid the message instead of moving it | 5 of 5 |
+| Added a cookie banner | 5 of 5 |
+
+**Decided against:** The full Playwright package. It comes with a second test runner and usually downloads its own browsers. Its core is a single package that needs no others, and GitHub's machine already has Chrome. The catch: Firefox and Safari aren't tested.
+
+**Learned:**
+- Breaking your own code to test your tests has a name: mutation testing.
+- A test should say what must be true, and not how I fixed it. Mine says "nothing lies on the buttons". That's why it also caught the cookie banner, although I had never thought of one before.
+- A script on my laptop protects nothing. A rule only holds if something checks it at every change.
