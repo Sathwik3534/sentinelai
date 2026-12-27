@@ -65,11 +65,16 @@ def decode_access_token(token: str) -> dict[str, Any]:
     return claims
 
 
-def new_refresh_token() -> tuple[str, str]:
-    """Returns (raw token for the cookie, sha256 hex for the DB)."""
+def new_token() -> tuple[str, str]:
+    """Returns (raw token for the browser, sha256 hex for the DB)."""
     raw = secrets.token_urlsafe(48)
-    return raw, hash_refresh_token(raw)
+    return raw, hash_token(raw)
 
 
-def hash_refresh_token(raw: str) -> str:
+def hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def new_code() -> str:
+    """For a mail. 656 billion possibilities, and nothing that looks like something else (0 and O, 1 and I)."""
+    return "".join(secrets.choice("23456789ABCDEFGHJKMNPQRSTVWXYZ") for _ in range(8))

@@ -45,6 +45,12 @@ class Settings(DatabaseSettings, LabSettings):
     login_max_attempts: int = 5
     login_window_seconds: int = 15 * 60
 
+    # The mailbox that sends the codes. Without a server the mails go into the log instead (mail.py)
+    smtp_host: str = ""
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    mail_from: str = ""  # only if it isn't the same as the user
+
     # Without a key the agent follows a fixed script instead of asking Claude (services/demo.py)
     anthropic_api_key: SecretStr = Field(default=SecretStr(""), validation_alias="ANTHROPIC_API_KEY")
 

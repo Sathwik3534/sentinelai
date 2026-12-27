@@ -19,7 +19,7 @@ def test_refused_input_is_not_repeated(client):
     assert "too-short" not in r.text
 
 
-@pytest.mark.parametrize("path", ["/api/auth/login", "/api/auth/register"])
+@pytest.mark.parametrize("path", ["/api/auth/login", "/api/auth/register", "/api/auth/forgot"])
 def test_text_that_is_not_real_text_is_refused(client, path):
     half_a_character = '{"email": "\\ud800@example.com", "password": "\\ud800"}'
     r = client.post(path, content=half_a_character, headers={"Content-Type": "application/json"})

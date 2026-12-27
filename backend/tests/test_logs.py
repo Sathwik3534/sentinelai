@@ -6,7 +6,7 @@ import pytest
 
 from app.logs import JsonFormatter
 from app.routers import auth
-from tests.conftest import EMAIL, PASSWORD
+from tests.conftest import EMAIL, PASSWORD, newest_code
 
 
 @pytest.fixture
@@ -41,6 +41,17 @@ def test_failed_login_is_recorded_without_the_typed_email(client, registered, li
     failed = [e for e in map(json.loads, lines()) if e["message"] == "login failed"]
     assert [e["user_id"] for e in failed] == [registered["id"], None]
     assert "by-mistake" not in "".join(lines())
+
+
+def test_a_reset_is_recorded_without_the_code_and_the_address(client, registered, lines):
+    ticket = client.post("/api/auth/forgot", json={"email": EMAIL}).json()["ticket"]
+    code, new = newest_code(), "a-new-one-for-2027"
+    for typed in ("2222-2222", code):
+        client.post("/api/auth/reset", json={"ticket": ticket, "code": typed, "password": new})
+    everything = "".join(lines())
+    assert "wrong code" in everything and "password reset" in everything
+    for private in (EMAIL, ticket, new, "2222-2222", "22222222", code, code.replace("-", "")):
+        assert private not in everything
 
 
 def test_unexpected_error_is_logged_but_not_shown(client, lines, monkeypatch):
