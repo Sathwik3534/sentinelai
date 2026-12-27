@@ -34,10 +34,12 @@ Run the last line twice, and put the results into `.env` as `SENTINEL_JWT_SECRET
 docker compose up --build
 ```
 
-- **The app:** http://localhost:3000. Create an account first, with a password of at least 12 characters. It stays on your computer.
+- **The app:** http://localhost:3000. Create an account first, with a password of at least 12 characters. It stays on your computer. The app then wants a code from a mail. As long as it has no mail server, that mail is in the backend's log: `docker compose logs backend -n 20`.
 - **Juice Shop:** http://127.0.0.1:3001. It doesn't open as `localhost`, because browsers share cookies between ports, and then it would be handed SentinelAI's login cookie.
 
 To let Claude do the testing, put an `ANTHROPIC_API_KEY` into `.env`. After about $1 it may only sum up, but that last step can be expensive: the worst run we could build comes to $4.96. The chat helper stops at $2 a day, but a restart of the app starts a new day. So set a spending limit in the Claude Console as well. What the target answers and what you ask the helper is then sent to the Claude API, which keeps it for 30 days with this model.
+
+To get real mails, put an account that can send them into `.env`. [`.env.example`](.env.example) says how.
 
 ## How a run works
 
@@ -61,6 +63,7 @@ flowchart LR
         door["Door"] --> shop
     end
     claude["Claude API"] <-. "only with a key" .-> api
+    mail["Mail server"] <-. "only if you set one up" .-> api
     api == "socket file, no network" ==> runner
     you -. "127.0.0.1:3001" .-> door
 ```
@@ -73,7 +76,7 @@ flowchart LR
 |---|---|
 | Frontend | Next.js 16 (App Router), TypeScript, Tailwind 4 |
 | Backend | FastAPI, SQLAlchemy 2, Alembic, SQLite |
-| Accounts | argon2id, access token (15 minutes, in memory, ends when you sign out), refresh token that works once (httpOnly cookie) |
+| Accounts | argon2id, access token (15 minutes, in memory, ends when you sign out), refresh token that works once (httpOnly cookie), codes by mail for new accounts and forgotten passwords |
 | AI | Claude Opus 5.6 with tool use, or a demo script when there is no key |
 
 ## Security design
@@ -109,11 +112,16 @@ The [threat model](docs/THREAT_MODEL.md) lists the threats we know, how each one
 | Floods and strange input | Uploads over 10 KB are refused before they're read; refused input isn't repeated in the answer |
 | JWT forgery | Algorithm pinned (blocks `alg=none` / confusion), `iss`/`aud`/`typ`/`exp` required |
 | Brute force | Sliding-window limits per email and per IP, counted before the password check so parallel guesses can't slip past; `Retry-After` |
-| User enumeration on login | Identical error + dummy argon2 verify so timing matches |
+| User enumeration | Signing in, signing up and "Forgot your password?" answer the same with and without an account, and do the same slow work, so the time doesn't tell either. Only the mail says more, and that goes to the owner of the address |
+| An account under a stranger's address | There is no account until the code from the mail comes back, from the window that asked for it |
+| Someone gets in through "Forgot your password?" | A code is 8 random characters, with 5 tries and 10 minutes. It works once, and only together with a ticket that never leaves the window that asked. Parallel guesses don't get more tries, and the database only has hashes of both |
+| Someone knows your password, and you set a new one | That ends every login and every other code, even a login that is on its way at that moment. You get a mail about it |
+| The app is used to flood a mailbox | 3 mails per address in 15 minutes, and 10 an hour per IP |
+| Codes are read on their way to the mail server | Encrypted from the first byte, and only to a server that proves its name |
 | Reading other people's engagements (IDOR) | Every lookup includes the owner; the same 404 for "not yours" and "doesn't exist" |
 | Weak/placeholder secret | App refuses to boot with a short or placeholder secret |
-| Secrets in logs, forged log lines | JSON lines with our own request IDs; no query strings, bodies, tokens or typed emails; database errors are logged without their values |
-| Attack goes unnoticed | Failed and blocked logins and stolen refresh tokens are logged as warnings |
+| Secrets in logs, forged log lines | JSON lines with our own request IDs; no query strings, bodies, tokens or typed emails; database errors are logged without their values. The exception: without a mail server, the mails go into the log |
+| Attack goes unnoticed | Failed and blocked logins, wrong codes, new passwords and stolen refresh tokens are logged as warnings |
 | Faulty or hijacked database migration | Runs in its own container with no network and no secrets; all-or-nothing; the app refuses to boot on a database that doesn't match |
 | Container breakout blast radius | Non-root users, `cap_drop: ALL`, `no-new-privileges`, read-only backend FS, loopback-only ports |
 
@@ -121,9 +129,11 @@ The [threat model](docs/THREAT_MODEL.md) lists the threats we know, how each one
 
 ### Known trade-offs
 
-- `/register` returns 409 for taken emails, so enumeration is possible there. Rate-limited; real fix is email verification with an identical response either way.
+- Whoever can read your mails can take over your account with "Forgot your password?". Without a mail server, that is everyone who can read the backend's log.
+- A stranger can use up the 3 mails for your address. Then you wait up to 15 minutes for a code.
+- A code dies with its window. Reload the page, and you have to ask for a new one.
 - Rate limiter is in-memory, so it resets on restart and isn't shared across workers. Redis is the next step.
-- Behind a proxy the limiter sees the proxy IP; per-email limit still holds. Fix by trusting `X-Forwarded-For` only from the known proxy.
+- Behind a proxy the limiter sees the proxy IP, and our own Next.js is one. So all users share the limits per IP, also the 10 mails an hour; per-email limits still hold. Fix by trusting `X-Forwarded-For` only from the known proxy.
 - No automatic backup before a migration. One that fails is undone, but one that succeeds and is wrong is not.
 - The agent runs in a thread of the backend. A restart ends a run that is working. One that waits for you carries on.
 - A `GET` runs without asking, although a badly built target could change something on one.
@@ -150,7 +160,7 @@ Then, with that `.venv` active:
 cd backend
 pytest -q
 python -m redteam             # attack our own controls: no Docker, no API key, no network
-python -m evals --reset-lab   # score the agent, needs the running app
+python -m evals --email you@example.com --reset-lab   # score the agent, needs the running app and your account in it
 cd ../frontend
 npm test
 ```
@@ -171,6 +181,8 @@ uvicorn app.main:app --reload --port 8000   # API docs: http://localhost:8000/ap
 cd frontend
 npm run dev            # http://localhost:3000, passes /api/* on to http://localhost:8000
 ```
+
+The mails with the codes show up in the backend's terminal.
 
 </details>
 

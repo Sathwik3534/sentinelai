@@ -285,3 +285,34 @@ A review by hand found one more: after a sign-out, the old token went on working
 **Learned:**
 - Every package has a license too. Almost all of mine are MIT, BSD, Apache or similar, and those mostly want to be named.
 - One image library that comes with Next.js is LGPL. Using it is fine, because it stays a separate part that anyone can swap. Whoever changes that library and passes it on has to share the change.
+
+## 2026-12-27 · A code by mail
+
+**What:** A new account now needs a code from a mail. "Forgot your password?" sends one as well, so a lost password is no longer the end of an account.
+
+**Why:** Until today, anyone could make an account under my address. And the app told strangers who has one, because signing up with a taken address got another answer than with a free one.
+
+**The catch:** "Forgot your password?" is a second front door. If it's weaker than the first one, all the work on the login was for nothing. So I first wrote down how I would break in:
+
+| How I would try it | What stops me |
+|---|---|
+| Guess the code, 60 times at the same moment | There are 5 tries, and one is taken away before the code is even looked at |
+| Read the code in your mailbox while you're away | It only works in the window that asked for it, and that one is yours |
+| Sign up with your address and hope that you type in my code | Same reason: your window doesn't know my code |
+| Look into the database | It only has hashes of the codes, and slow ones |
+| Stay signed in as you while you change the password | A new password signs out every device |
+| Find out who has an account | The page says the same with and without one, and takes the same time. Only the mail says more, and that goes to you |
+| Fill your mailbox | 3 mails in 15 minutes |
+
+**Still open:** Whoever reads your mails can ask for a code themselves. That's true for nearly every website: your mailbox is the key to all your accounts, so it needs the best password.
+
+**Found on the way:**
+- A login with the old password that was already on its way survived the new password. Now the login looks again, right before it's saved.
+- My limit remembered every address it had refused, for good. Enough made-up addresses would have filled the memory.
+- I took out 36 protections, one after the other, and ran the tests each time. 4 of them nobody missed. They have tests now.
+
+**Learned:**
+- The same words aren't enough. If one case takes 60 thousandths of a second longer, that's an answer too. So the app does the same slow work in both cases.
+- A code beats a link here. A link needs the app's address in it, and tricking an app into putting another one there is a classic attack. And nobody should get used to clicking on links in mails about passwords.
+- An app password for Gmail gives access to the Google account, not just to sending. For an app that only sends, a key that can only send is the better one.
+- There are public rules for all of this, for example [from OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html) and [from NIST](https://pages.nist.gov/800-63-4/sp800-63b.html). Reading them first saved me a few mistakes.

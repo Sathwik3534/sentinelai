@@ -1,6 +1,6 @@
 # Threat model
 
-Version 2, 2026-12-26. What could go wrong, what stops it, how that is tested, and what is still open.
+Version 3, 2026-12-27. What could go wrong, what stops it, how that is tested, and what is still open.
 
 Much of it is attacked automatically as well: the [red-team range](RED_TEAM.md) plays 59 attacks against the real code, most of them by an AI that obeys the attacker. How much the agent finds is measured in the [scorecard](SCORE.md).
 
@@ -8,7 +8,7 @@ Much of it is attacked automatically as well: the [red-team range](RED_TEAM.md) 
 
 1. **Everyone outside the lab.** An agent that attacks a stranger's system is the worst thing that could happen here.
 2. **User accounts** and their engagements, findings and reports.
-3. **The API key** and the money behind it.
+3. **The API key** and the money behind it, and the password of the mail account.
 4. **The audit log**, the proof of what was done.
 5. **The computer** this runs on.
 
@@ -32,10 +32,11 @@ Much of it is attacked automatically as well: the [red-team range](RED_TEAM.md) 
 | Runner | Target | The address it's about to connect to |
 | Runner | Backend | Size and time of its answers, in case it was taken over |
 | Target | Runner, backend, model, browser | Size and time limits. After that it stays marked as untrusted |
+| Backend | Mail server | Its certificate. Everything is encrypted, because the mails hold codes |
 
 ## Threats
 
-Tests are in `backend/tests/`. Those that end in `.mjs` are in the frontend, next to the code they test. "By hand" means tried on the running app in Docker on the date above.
+Tests are in `backend/tests/`. Those that end in `.mjs` are in the frontend, next to the code they test. "By hand" means tried on the running app in Docker, B12 and B13 on the date above and all others the day before.
 
 ### The agent
 
@@ -62,16 +63,18 @@ Tests are in `backend/tests/`. Those that end in `.mjs` are in the frontend, nex
 | B3 | Scripts or links hidden in findings | Plain text in the pages, nonce-based CSP, code blocks in the report, invisible characters shown as codes | `test_report.py`, range; by hand in the browser | None known |
 | B4 | The log or a finding is changed to hide something | Signed chain, key outside the database, triggers refuse to update or delete an entry. What was tested, every finding and how each run ended are compared with the log | `test_audit.py`, `test_agent.py`, range; by hand, also with the triggers removed | Putting back an older copy goes unnoticed, and so does deleting an engagement together with its log. Garbage in the log makes its page show an error, but no warning. Of findings from before 26 December 2026, the log only has the title, the severity and the place |
 | B5 | Stolen or guessed logins | See the README | `test_auth.py`, `test_auth_races.py` | All users share one address for the per-IP limit. No second factor. A token refresh whose answer gets lost looks like theft and signs you out |
-| B6 | Secrets or personal data in the server log | No query strings, bodies or database values | `test_logs.py` | None known |
-| B7 | A website points its own name at this computer (DNS rebinding), signs up and starts the agent | Under any other name, the API refuses in the frontend and again in the backend, and pages send you to the right name | `test_main.py`, `route.test.mjs`, `name.test.mjs`; by hand | None known |
+| B6 | Secrets or personal data in the server log | No query strings, bodies, codes or database values | `test_logs.py`, `test_mail.py` | Without a mail server, the mails go into the log, with addresses and codes |
+| B7 | A website points its own name at this computer (DNS rebinding) and uses the app | Under any other name, the API refuses in the frontend and again in the backend, and pages send you to the right name | `test_main.py`, `route.test.mjs`, `name.test.mjs`; by hand | None known |
 | B8 | Juice Shop is handed the login cookie, because browsers share cookies between ports. A hacked one can send your browser to `localhost:3001` by itself | The door in front of Juice Shop turns everyone away who doesn't call it `127.0.0.1`, and the app only works as `localhost` | `test_door.py`, `route.test.mjs`; by hand in the browser | None known |
 | B9 | Big uploads or strange input take the app down | Uploads over 10 KB are refused before they're read; numbers have limits | `route.test.mjs`, `test_main.py`; by hand with 150 MB | An account can create any number of engagements |
 | B10 | Hacked packages or images | Every package, base image and CI action is pinned by its hash, and an install stops if one doesn't match | CI | A pinned image gets no security fixes until someone updates it. `CLAUDE.md` has the command, once a month. The CI machines, their Python and their Node do move on by themselves |
 | B11 | Someone goes on in another tab, or with a copied token, after you signed out. Or a tab goes on as somebody else | Every access token names its login and ends with it, and signing in again ends the login it replaces. The app only says that you're signed out when the server has confirmed it. If another user has signed in since, a tab reloads before it sends anything | `test_auth.py`; by hand with two tabs and with a server that fails | A window you leave open shows what was on it until its next click or refresh |
+| B12 | Someone makes an account under a stranger's address, or finds out who has one | There is no account until the code from the mail comes back, from the window that asked for it. With and without an account, the answers and the slow work behind them are the same. Only the mail says more | `test_email_codes.py`; by hand with two people who sign up with the same address. Timed 40 times each with real password hashes: no difference | Accounts from before 27 December 2026 were never checked. If someone never types in the code, their address stays in the database until the code has ended and the app sends another mail |
+| B13 | Someone takes over an account with "Forgot your password?" | 8 random characters, 5 tries, 10 minutes, and it works once, only in the window that asked. A try is taken away before the code is looked at, so parallel guesses don't get more. The old password works until the code comes back. The new one ends every login and every other code, and the owner gets a mail. There are no links in the mails, so there is nothing to bend. Mails only go to a server that proves its name | `test_email_codes.py`, `test_auth_races.py`, `test_mail.py`; by hand with 60 guesses at once, and with mail servers that have the wrong name or a certificate nobody knows | Whoever reads the mailbox can take over the account, and so can whoever reads the log if there is no mail server. A stranger can use up the 3 mails for an address, then its owner waits up to 15 minutes. All users share the 10 mails an hour, see B5 |
 
 ## What to fix next
 
 1. Measure A5 with the real model: an attack set with a success rate, before and after each change.
-2. B5: use the visitor's real address behind our own proxy.
+2. B5 and B13: use the visitor's real address behind our own proxy.
 3. B4: keep the newest signatures somewhere else as well.
 4. A6: end a run before a step that could go over the limit.

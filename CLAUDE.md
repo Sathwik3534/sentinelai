@@ -42,6 +42,7 @@ Sathwik supervises and learns. For every task:
 - `frontend/`: Next.js 16 (App Router), TypeScript strict, Tailwind 4. `/api/*` is proxied to the backend by `app/api/[...path]/route.ts`.
 - `docker-compose.yml`: migrate, backend, runner, frontend, juice-shop, juice-door. `lab` network is internal (no egress), and only the runner and the door share it with Juice Shop.
 - Agent: `app/services/agent.py` (loop, tools, limits), `app/runner.py` (sends requests, own container), `app/door.py` (opens Juice Shop in the browser, own container), `app/services/scope.py` (what may be sent), `app/services/demo.py` (script used without an API key).
+- Accounts: `app/routers/auth.py` (logins, codes by mail), `app/mail.py` (sends them, or logs them if there is no mail server). Whether an address has an account may only show in the mail, never in an answer or in the time it takes.
 - Chat helper: `app/services/helper.py`. It explains, looks things up and suggests buttons. It has a read-only database connection, and it must never get a way to act or to answer a request of the agent.
 
 ## Commands
@@ -61,8 +62,8 @@ docker buildx imagetools inspect python:3.13-slim --format '{{.Manifest.Digest}}
 
 # attack our own controls (no Docker, no key). After a change that alters a result: --write updates docs/RED_TEAM.md and the start page
 cd backend && python -m redteam
-# score the agent, needs the running app. Writes docs/SCORE.md. Restarts Juice Shop, so progress in it is lost
-cd backend && python -m evals --reset-lab
+# score the agent, needs the running app and an account in it. Writes docs/SCORE.md. Restarts Juice Shop, so progress in it is lost
+cd backend && python -m evals --email you@example.com --reset-lab
 
 # frontend
 cd frontend && npm run lint && npm run typecheck && npm test && npm run build
