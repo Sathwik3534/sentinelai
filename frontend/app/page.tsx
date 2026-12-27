@@ -159,9 +159,7 @@ export default function Home() {
               {STEPS.map(({ step, command, note }) => (
                 <li key={step}>
                   <h3 className="text-2xl">{step}</h3>
-                  <pre className="mt-3 border-l-2 border-you py-1 pl-4 font-mono text-[.85rem] leading-relaxed font-stretch-semi-condensed wrap-anywhere whitespace-pre-wrap">
-                    {command}
-                  </pre>
+                  <pre className="command mt-3">{command}</pre>
                   {note && <p className="mt-2 wrap-anywhere text-dim">{note}</p>}
                 </li>
               ))}

@@ -21,7 +21,6 @@ type AuthState = {
   ready: boolean; // do we know whether someone is signed in?
   unreachable: boolean; // the server can't tell us yet
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   api: <T>(path: string, body?: object) => Promise<T>;
 };
@@ -123,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const post = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
       const res = await apiFetch(path, body && post);
       if (!res.ok) throw await errorFrom(res);
-      return res.json();
+      return res.status === 204 ? (undefined as T) : res.json();
     },
     [apiFetch],
   );
@@ -167,19 +166,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [loadMe],
   );
 
-  const register = useCallback(
-    async (email: string, password: string) => {
-      const res = await send("/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      if (!res.ok) throw await errorFrom(res);
-      await login(email, password);
-    },
-    [login],
-  );
-
   const logout = useCallback(async () => {
     const res = await send("/api/auth/logout", { method: "POST", headers: CSRF });
     if (!res.ok) throw await errorFrom(res); // the session is still alive, so don't pretend that it isn't
@@ -188,8 +174,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, ready, unreachable, login, register, logout, api }),
-    [user, ready, unreachable, login, register, logout, api],
+    () => ({ user, ready, unreachable, login, logout, api }),
+    [user, ready, unreachable, login, logout, api],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
